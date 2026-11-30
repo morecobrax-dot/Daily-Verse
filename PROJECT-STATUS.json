@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "appId": "daily-verse",
   "version": "1.14.2",
-  "phase": "Interactive Bible (branch)",
+  "phase": "Interactive Bible V2 (branch)",
   "status": "building",
   "needsQa": true,
   "needsDecision": true,
-  "currentTask": "The Bible tab is a Bible now, not a list of book names: a leather book that opens to where you left off, turns between books, and comes forward into the chapter you choose. Drawn in CSS, so nothing new is downloaded. Browsing it never records a reading.",
-  "nextAction": "Look at the Bible tab on a phone - the opening, a swipe between books, and the move into a chapter. Three decisions are still open: a memory passage, the Mac build route and the bundle identifier.",
+  "currentTask": "The Bible on the Bible tab is now built like a bound book: covers with real thickness that overhang the pages, both halves of the open spread on one plane, a ribbon, and a gold cross that turns with the cover. The opening finishes in about 0.7s.",
+  "nextAction": "Look at the Bible tab on a phone: the opening, a swipe between books, and the move into a chapter. Two native decisions are still open - the Mac build route and the bundle identifier.",
   "blocker": null,
-  "updatedAt": "2026-11-30T11:30:00Z"
+  "updatedAt": "2026-11-30T17:05:00Z"
 }

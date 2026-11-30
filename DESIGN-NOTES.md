@@ -138,7 +138,7 @@ passed a `--tabbar-h` of 30px.
 ## The Bible object
 
 The Bible tab is an explorer built around one dimensional book: closed on
-arrival, opening to the reader’s own last location, turning between books,
+arrival, opening to the reader's own last location, turning between books,
 and coming forward into the Scripture reader.
 
 ### Why CSS 3D, and not a renderer
@@ -148,54 +148,113 @@ integrated (`AUDIT → UNDERSTAND → IMPLEMENT`; the prototype is not kept).
 
 | Approach | Why not |
 |---|---|
-| **Three.js, bundled** | ~600 KB on a 1.3 MB single file, for an object that is five flat planes and never needs a light model. Hard rule 8: no new dependency without being asked. |
+| **Three.js, bundled** | ~600 KB on a 1.3 MB single file, for an object that is a dozen flat planes and never needs a light model. Hard rule 8: no new dependency without being asked. |
 | **Hand-written WebGL** | A canvas, a render loop and a context to lose on backgrounding, to draw what six gradients already draw. |
 | **SVG with CSS transforms** | Good for the cross and the page edges, but an SVG cannot give separate faces real depth; the spine and the page block would be drawn, not placed. |
 | **CSS 3D transforms** | Chosen. |
 
-The object is one `preserve-3d` tree. The covers, the spine and the three
-cream faces of the page block are real planes in it, so the book rotates as
-a solid rather than as a picture of one. Everything material — leather,
-gilt, paper, the gold of the cross — is a gradient, which means:
+The object is one `preserve-3d` tree. Everything material — leather, gilt,
+paper, the gold of the cross — is a gradient, which means:
 
 - **no asset**, so it works offline for the same reason the rest of the app
   does: there is nothing to go and get;
 - **no runtime**, so nothing has to be initialised, kept alive or torn down;
 - **no loop**, so the tab costs nothing while a reader is looking at it.
-  `document.getAnimations()` is empty at rest, and a contract forbids
-  `infinite` anywhere in the object’s stylesheet.
+  `document.getAnimations()` is empty at rest in all ten tested
+  configurations, and a contract forbids `infinite` anywhere in the
+  object's stylesheet.
 
-### The one structural idea
+### It is modelled as a bound book
 
-**The spine is the left edge of `.ncb`, and the hinge for everything that
-opens.** The front cover does not disappear and get replaced by a page when
-the book opens — it swings about that hinge and *becomes* the left-hand
-side, carrying the left page as its own child. A child cannot z-fight with
-the surface it rests on, and it is carried through every frame of the
-opening rather than being a second thing animated to agree with the first.
+The first version was technically three-dimensional and still read as
+assembled rectangles. Three things changed that, and all three are
+structural rather than decorative.
 
-An earlier attempt hinged the left page on the fore-edge instead. The spread
-never formed, and no amount of tuning the angles would have fixed it.
+**1. Each cover is a board with thickness.** Five planes, not one: the
+leather outside, the liner inside, and the three edges visible at this
+angle. A cover with no thickness ends in a hairline, and a hairline is the
+clearest tell that something was built out of divs.
 
-The one piece of arithmetic worth keeping: a spread is **two covers wide**,
-so opening slides the book right by half a cover to put the spine on the
-centre line, and scales down to stay inside the gutters.
+**2. The text block is inset from the covers by the square (`--sq`) at
+head, tail and fore-edge**, the way a bound book overhangs its pages. This
+is also what rescues the OPEN spread: once the cover is lying flat the only
+leather still in view is the rim around the paper, and without a square
+there is no rim and the book stops being a book.
 
-### Browsing is not reading
+**3. Every plane is placed by the same two rules**, so no face is ever half
+a thickness outside the volume it belongs to:
 
-The real risk in this feature is not the artwork. It is that moving
-*through* Scripture starts to look like moving through it. `bxIndex` and
-`bxChapter` are presentation state: never persisted, never written to the
-reading position, never a read session. `openBibleAt()` remains the only
-path that records anything, exactly as before — CONTRACT 58 turns through
-nine books, jumps to the far end and opens a chapter grid, and asserts that
-nothing was recorded.
+```
+a face at constant x:   translateZ(<near z>) rotateY(±90deg)
+a face at constant y:   translateZ(<near z>) rotateX(±90deg)
+```
 
-### Animation is presentation
+The first version wrote `rotateY(90deg) translateX(var(--d))` instead,
+which rotates about the element's own edge and *then* slides the result a
+whole depth along z. The fore-edge of the page block sat half a thickness
+behind the block, a slot of background showed between the cover and the
+pages, and the book read as two objects that happened to be near each
+other. CONTRACT 59 refuses any transform that turns before it has moved.
 
-No canonical state is derived from an animation finishing. The scene is
-`open` the moment the class is applied, not when the transition ends, which
-also lets a reader take hold of the book while it is still opening.
+### One plane for the spread
+
+A step across the gutter is the first thing that reads as wrong, because
+the gutter is the most looked-at line in the composition. Both pages are
+placed by one token, `--pz`, which is the **mid-plane of the closed
+volume**: a book open in the middle has half its block under each page, so
+both page surfaces come to rest there. Anything in front of it lifts the
+paper above the boards and the covers stop overhanging the pages.
+
+The left page is the right page **turned over** — hinged at the spine,
+rotated 180°, showing its back face. The gutter shading and the rounded
+fore-edge corners mirror with it, so one rule describes both halves.
+
+It is deliberately *not* a child of the cover, which an earlier version
+tried on the reasoning that a child cannot z-fight with the surface it lies
+on. That is true and it is the wrong trade: a page parented to a board goes
+wherever the board goes, so levelling the two covers dropped the left page
+half a book with them. A leaf and a board are different things that happen
+to travel together — the leaf leaves forty milliseconds after the board,
+because a leaf lying under a board has nothing holding it down once the
+board has gone.
+
+The cover's own turn is written `rotateY()` **then** `translateZ()`, which
+pushes the board out to the front of the volume first and swings it about
+the spine itself. At 180° it comes to rest exactly level with the back
+board, the way two covers of an open book both lie on the table. Written
+the other way round the axis is half a thickness in front of the spine and
+the leather rim is twice as wide on the left of the spread as on the right.
+
+### Lighting
+
+One light, upper left and slightly in front, and every face is shaded for
+it: the head of the block is the brightest paper, the fore-edge is turned
+away from it, the tail is darkest. Get that order wrong — as the first
+version did, with all three the same cream — and the page block reads as a
+slab that glows.
+
+The grain is two ring systems struck from different centres plus one
+shallow directional pass. Two crossed *linear* gradients, at whatever
+angles, always resolve into a visible weave; at any magnification the first
+version looked like screen door.
+
+The cross is one `clip-path` shape, not two bars. Two overlapping
+rectangles each carry their own bevel and their own rounded ends and the
+join shows. Under it is the same shape in shadow, offset — leather pressed
+down around a stamp. It is painted into the cover's own surface, so it
+turns with the cover and goes out of sight as that surface passes edge-on.
+
+### The opening, in order
+
+Closed book → the cover swings about the spine → the pages appear → the
+book settles and moves down → the name arrives → the controls arrive. The
+last thing lands at about 0.7s.
+
+It used to run for 970ms and hold the title back until 520 and the actions
+until 640. Nothing was *blocked* — opacity does not stop a tap — but for
+two thirds of a second there was no visible way to read, which is the same
+thing to the person holding the phone. A contract fails if the last arrival
+moves past 500ms.
 
 **No timer opens the book.** `renderBibleHome()` runs again whenever the
 reader closes and whenever an index arrives, so a timer started there is a
@@ -204,21 +263,56 @@ under the stress contract. The beat before the cover swings is a CSS
 `transition-delay`; the title and the actions arrive on a keyframe delay
 hung on a class that is only set when the introduction is owed.
 
+### Browsing is not reading
+
+The real risk in this feature is not the artwork. It is that moving
+*through* Scripture starts to look like moving through it. `bxIndex` and
+`bxChapter` are presentation state: never persisted, never written to the
+reading position, never a read session. `openBibleAt()` remains the only
+path that records anything — CONTRACT 58 turns through nine books, jumps to
+the far end and opens a chapter grid, and asserts that nothing was
+recorded; thirty real touch swipes in the browser leave `readBibleLast()`
+exactly as it was.
+
+### Animation is presentation
+
+No canonical state is derived from an animation finishing. The scene is
+`open` the moment the class is applied, not when the transition ends, which
+also lets a reader take hold of the book while it is still opening.
+
 Three timers remain, all per-interaction and all cleared by `bxLeave()`
-when the tab is left. The only one that could be noticed is the 240ms
-morph into the reader, and it checks it is still wanted before it opens
-anything: walking to another tab mid-morph must not drop a chapter over
-wherever the reader went.
+when the tab is left. The only one that could be noticed is the 210ms morph
+into the reader, and it checks it is still wanted before it opens anything:
+walking to another tab mid-morph must not drop a chapter over wherever the
+reader went.
+
+The morph spends those 210ms asking for the chapter. `loadBibleBook()`
+de-duplicates itself, so warming the book as the movement starts costs
+nothing and the reader usually has its text by the time it opens. It is
+only a head start: nothing waits on it, and a book that has not arrived
+still opens on the honest loading state it always did.
+
+### Where the arrows live
+
+With the title they change, not over the stage. Laid across the artwork
+they covered the fore-edge of the open spread at every width, and a reader
+had to work out whether they were part of the picture. The head is a
+three-column grid — target, title, target — so they make room rather than
+overlap.
+
+The book's name travels with the finger during a drag, an eighth of the
+distance, and arrives from the side the turn came from. Every way out of a
+gesture gives the title back: commit, cancel, abandon, and leaving the tab.
 
 ### What the explorer refuses
 
 No list of books, no table of chapter counts, no canonical order of its own.
-Everything about what exists comes from the edition’s own index — WEB
+Everything about what exists comes from the edition's own index — WEB
 Classic ships 81 books and the Berean 66, so a hardcoded 66 would be wrong
 in both directions. Revelation does not wrap round to Genesis. A remembered
 book the current edition does not ship falls back to its first book without
 destroying the remembered position, because another edition can still show
-it. A chapter past the end of this edition’s copy of a book is clamped to
+it. A chapter past the end of this edition's copy of a book is clamped to
 one that exists — editions number differently (rule 51).
 
 ### Reduced motion
@@ -228,6 +322,22 @@ simply there, and a book change is a state swap. `bxMaybeOpen`, `bxGo` and
 `bxRead` each have a path that does not animate, and the stylesheet stops
 the object mid-build rather than leaving it part-way through a transition
 that will never run.
+
+### Measuring the motion
+
+The in-app browser pane throttles `requestAnimationFrame` to about 2fps
+when it is hidden, which makes every number taken from it a fiction. Motion
+is measured instead in headless Edge launched with background throttling
+and renderer backgrounding disabled, driven over the DevTools Protocol with
+no dependency installed (Node 24 has a global `WebSocket`). Recordings come
+from `Page.startScreencast` with the frames' own timestamps, encoded by
+ffmpeg.
+
+Two things to know if you do this again: headless serves a screencast frame
+on a **main-thread commit**, and it stops serving them about a quarter of a
+second after a **tab change** — so the opening is recorded by replaying it
+in place rather than by switching to the tab. The CSS exercised is
+identical; only the way in is the harness's.
 
 ## The logo
 

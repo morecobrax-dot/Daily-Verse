@@ -109,10 +109,13 @@
      the same in both themes, because a Bible is not a surface of the app:
      it is a thing sitting on one. Only the shadow under it changes, and the
      shadow is painted, not a token. */
-  --ncb-leather-1: #503725; --ncb-leather-2: #3b2718; --ncb-leather-3: #261a11;
-  --ncb-leather-edge: rgba(255, 223, 190, 0.09);
-  --ncb-gold-1: #f7dfab; --ncb-gold-2: #d0a44d; --ncb-gold-3: #866120;
-  --ncb-paper-1: #f4ecd9; --ncb-paper-2: #e3d5b9; --ncb-paper-3: #c7b48d;
+  --ncb-leather-1: #5c422c; --ncb-leather-2: #3f2a1a; --ncb-leather-3: #241810;
+  --ncb-leather-edge: rgba(255, 223, 190, 0.1);
+  --ncb-liner-1: #3a2719; --ncb-liner-2: #251912;
+  --ncb-gold-1: #f7dfab; --ncb-gold-2: #cf9f44; --ncb-gold-3: #7d5a1c;
+  --ncb-paper-1: #f6efdd; --ncb-paper-2: #e8dcc2; --ncb-paper-3: #cbb892;
+  --ncb-paper-4: #a99470;
+  --ncb-ribbon-1: #8e2f3a; --ncb-ribbon-2: #5c1c25;
 
   --mark-ink: rgba(244,238,231,0.026);
   --mark-light: rgba(255,170,100,0.055);
@@ -1110,218 +1113,388 @@ blockquote.verse-text{
    and are available offline by construction. See DESIGN-NOTES.md for why
    this was chosen over a rendering engine.
 
+   It is modelled as a BOUND book rather than a stack of rectangles, and
+   three things do the work:
+
+   1. EACH COVER IS A BOARD WITH THICKNESS (--bd), five planes rather than
+      one. A cover with no thickness ends in a hairline, and a hairline is
+      the single clearest tell that something was assembled out of divs.
+
+   2. THE TEXT BLOCK IS INSET FROM THE COVERS BY THE SQUARE (--sq) at
+      head, tail and fore-edge, the way a bound book overhangs its pages.
+      This is also what rescues the OPEN spread: once the cover is lying
+      flat the only leather still in view is the rim around the paper, and
+      without a square there is no rim and the book stops being a book.
+
+   3. EVERY PLANE IS PLACED BY THE SAME TWO RULES, so no face is ever half
+      a thickness outside the volume it belongs to:
+          a face at constant x:  translateZ(<near z>) rotateY(±90deg)
+          a face at constant y:  translateZ(<near z>) rotateX(±90deg)
+      The first version wrote rotateY(90deg) translateX(var(--d)) instead,
+      which put the fore-edge of the page block a HALF DEPTH behind the
+      block it belonged to and left a slot of background showing between
+      the cover and the pages. The book read as two objects.
+
+   One light, upper left and slightly in front, and every face is shaded
+   for it: the head of the block is the brightest paper, the fore-edge is
+   turned away, the tail is darkest. Get that order wrong — as the first
+   version did, with all three the same cream — and the page block reads
+   as a slab that glows.
+
    The SPINE is the left edge of .ncb and the hinge for everything that
    opens, so the front cover does not become a different element when it
    swings — it becomes the left-hand page, carrying that page as a child.
    ========================================================= */
 .ncb-stage{
   position: relative; width: 100%;
-  perspective: 1500px; perspective-origin: 50% 44%;
+  perspective: 1500px; perspective-origin: 50% 46%;
   display: flex; align-items: center; justify-content: center;
   /* The object is decoration over a navigation control: it never takes a
      tap of its own, and it is not in the accessibility tree. */
   pointer-events: none;
+  /* Declared here, not on .ncb, so the ground shadow — which is a sibling
+     of the book and not part of its 3D tree — is sized by the same numbers
+     rather than by a second set that can drift out of step. */
+  /* 58vw on a phone; the cap is what a tablet gets, and it is set
+     against the reading column rather than the glass. */
+  --w: min(58vw, 340px);
+  --h: calc(var(--w) * 1.4);
+  --d: calc(var(--w) * 0.19);
+  --half: calc(var(--d) / 2);
+  --sq: calc(var(--w) * 0.03);            /* the square: cover over pages */
+  --bd: calc(var(--w) * 0.016);           /* the board itself */
+  --bz: calc(var(--half) - var(--bd));    /* the text block's own front face */
+  --bw: calc(var(--w) - var(--sq));       /* ... and its width */
+  --ph: calc(var(--h) - var(--sq) * 2);   /* ... and the height of a page */
+  /* The plane the open spread rests on. A book open in the middle has
+     half its block under each page, so both page surfaces come to rest on
+     the MID-PLANE of the closed volume — which is zero. Anything in front
+     of that lifts the paper above the boards and the covers stop
+     overhanging the pages, which is the whole of what makes a bound book
+     look bound. */
+  --pz: 0px;
 }
 .ncb{
-  /* One number drives every face. 56vw closed, capped so a tablet does not
-     get a coffee-table Bible; the open spread is two covers wide, which is
-     why it scales down rather than growing the stage. */
-  --w: min(56vw, 300px); --h: calc(var(--w) * 1.38); --d: calc(var(--w) * 0.175);
-  --half: calc(var(--d) / 2);
   position: relative; width: var(--w); height: var(--h);
   transform-style: preserve-3d;
-  transition: transform var(--ncb-dur, 780ms) cubic-bezier(.22,.72,.18,1);
-  transform: rotateX(9deg) rotateY(-27deg);
+  transition: transform var(--ncb-dur, 640ms) cubic-bezier(.22,.72,.18,1);
+  transform: rotateX(8deg) rotateY(-26deg);
 }
 /* Open: a spread is two covers wide, so the book slides right by half a
    cover to put the spine on the centre line, and settles lower and flatter. */
 .ncb.is-open{
-  transform: rotateX(27deg) rotateY(0deg) scale(.72) translate(calc(var(--w) / 2), 16px);
+  transform: rotateX(30deg) rotateY(0deg) scale(.74) translate(calc(var(--w) / 2), 6px);
 }
-.ncb-face{ position: absolute; inset: 0; backface-visibility: hidden; }
 
-/* Leather: a sheen, a body, and a grain fine enough not to read as cloth.
-   Two crossed repeating gradients at angles that do not beat against each
-   other — at 45 and 135 they moire into a visible diamond weave. */
+/* ---- material ------------------------------------------------------
+   Leather: a sheen, a body, and a pebbling made of three periods that do
+   not divide into one another. Two crossed gradients at tidy angles beat
+   into a visible square weave — the first version looked like screen door
+   at any magnification — so the periods here are 3.7, 5.3 and 8.9 and the
+   angles are deliberately not 45 apart. */
 .ncb-leather{
   background:
-    radial-gradient(135% 105% at 26% 14%, rgba(255,238,218,.15), rgba(255,238,218,0) 60%),
-    repeating-linear-gradient(107deg, rgba(255,232,205,.013) 0 1px, rgba(0,0,0,.017) 1px 3px),
-    repeating-linear-gradient(13deg,  rgba(255,232,205,.010) 0 1px, rgba(0,0,0,.014) 1px 4px),
-    linear-gradient(154deg, var(--ncb-leather-1), var(--ncb-leather-2) 48%, var(--ncb-leather-3));
+    radial-gradient(125% 100% at 22% 10%, rgba(255,240,222,.17), rgba(255,240,222,0) 58%),
+    repeating-radial-gradient(circle at 28% 18%, rgba(255,236,212,.009) 0 1px,
+      rgba(0,0,0,.012) 1px 2.3px),
+    repeating-radial-gradient(circle at 76% 71%, rgba(255,236,212,.008) 0 1.3px,
+      rgba(0,0,0,.01) 1.3px 2.9px),
+    repeating-linear-gradient(101deg, rgba(255,236,212,.007) 0 1px, rgba(0,0,0,.009) 1px 3.3px),
+    linear-gradient(152deg, var(--ncb-leather-1), var(--ncb-leather-2) 46%, var(--ncb-leather-3));
 }
+
+/* ---- the boards ----------------------------------------------------
+   A cover is a group of five planes: the leather outside, the liner
+   inside, and the three edges a reader can actually see at this angle. */
+.ncb-cover{ position: absolute; inset: 0; transform-style: preserve-3d; }
 .ncb-front{
   transform-origin: left center;
-  transform: translateZ(var(--half));
-  border-radius: 2px 10px 10px 2px;
-  box-shadow: inset 0 0 0 1px var(--ncb-leather-edge),
-              inset 0 3px 7px rgba(255,228,198,.07),
-              inset -9px -14px 30px rgba(0,0,0,.52);
-  transition: transform var(--ncb-dur, 780ms) cubic-bezier(.34,.62,.2,1);
-  transform-style: preserve-3d;
+  transform: rotateY(0deg) translateZ(calc(var(--half) - var(--bd) * 0.5));
+  transition: transform var(--ncb-cover-dur, 620ms) cubic-bezier(.34,.62,.2,1);
   z-index: 4;
 }
 /* The cover waits a beat before it swings, so the object is seen as an
-   object before it becomes a screen. A delay, not a timer: see bxMaybeOpen(). */
+   object before it becomes a screen. A delay, not a timer: see bxMaybeOpen().
+   The turn is written rotateY() then translateZ(), which pushes the board
+   out to the front of the volume FIRST and then swings it about the spine
+   itself: at 180 degrees it comes to rest exactly level with the back
+   board, the way two covers of an open book both lie on the table. Written
+   the other way round the axis is half a thickness in front of the spine,
+   the laid-flat cover ends up a whole book above its opposite number, and
+   the leather rim is twice as wide on the left of the spread as on the
+   right. Nothing is co-planar at 180, so there is nothing to z-fight. */
 .ncb.is-open .ncb-front{
-  transform: translateZ(var(--half)) rotateY(-177deg);
-  transition-delay: 150ms;
+  transform: rotateY(-180deg) translateZ(calc(var(--half) - var(--bd) * 0.5));
+  transition-delay: 90ms;
 }
-.ncb-front-in{
-  position: absolute; inset: 0; transform: rotateY(180deg);
-  backface-visibility: hidden; transform-style: preserve-3d;
-  border-radius: 10px 2px 2px 10px;
+.ncb-backc{ transform: translateZ(calc((var(--half) - var(--bd) * 0.5) * -1)); }
+
+.ncb-out, .ncb-in{
+  position: absolute; inset: 0; backface-visibility: hidden;
+  border-radius: 3px 12px 12px 3px;
+}
+.ncb-out{
+  transform: translateZ(calc(var(--bd) * 0.5));
+  box-shadow: inset 0 0 0 1px var(--ncb-leather-edge),
+              inset 0 3px 8px rgba(255,228,198,.07),
+              inset -10px -16px 34px rgba(0,0,0,.5);
+}
+/* A blind-stamped rule just inside the edge, the way a bound cover is
+   finished. It is the one piece of ornament on the object. */
+.ncb-out::after{
+  content: ''; position: absolute; inset: 5.5%; border-radius: 7px;
+  border: 1px solid rgba(0,0,0,.22);
+  box-shadow: inset 0 0 0 1px rgba(255,232,206,.045);
+  pointer-events: none;
+}
+/* Mirrored, so its rounded corners land on the fore-edge once it is turned. */
+.ncb-in{
+  transform: translateZ(calc(var(--bd) * -0.5)) rotateY(180deg);
+  transform-style: preserve-3d;
+  border-radius: 12px 3px 3px 12px;
   background:
-    radial-gradient(120% 100% at 72% 22%, rgba(255,238,218,.08), transparent 62%),
-    linear-gradient(200deg, #3d2a1b, #2b1d13);
-  box-shadow: inset 0 0 0 1px rgba(255,223,190,.06), inset 12px 0 28px rgba(0,0,0,.42);
+    radial-gradient(120% 100% at 72% 20%, rgba(255,238,218,.07), rgba(0,0,0,0) 62%),
+    linear-gradient(200deg, var(--ncb-liner-1), var(--ncb-liner-2));
+  box-shadow: inset 0 0 0 1px rgba(255,223,190,.055), inset 12px 0 30px rgba(0,0,0,.4);
 }
-.ncb-back{
-  transform: translateZ(calc(var(--half) * -1)) rotateY(180deg);
-  border-radius: 2px 10px 10px 2px;
-  box-shadow: inset 0 0 0 1px var(--ncb-leather-edge), inset -9px -12px 28px rgba(0,0,0,.55);
+/* The three edges of the board. Inset from the corners so they do not poke
+   out through the rounding, and lit for one light: the head catches it,
+   the fore-edge is side-on to it, the tail is in shade. */
+.ncb-bedge{ position: absolute; backface-visibility: hidden; }
+.ncb-bfore{
+  left: var(--w); top: 10px; width: var(--bd); height: calc(var(--h) - 20px);
+  transform-origin: left center;
+  transform: translateZ(calc(var(--bd) * 0.5)) rotateY(90deg);
+  background: linear-gradient(180deg, var(--ncb-leather-2), var(--ncb-leather-3));
 }
+.ncb-bhead{
+  left: 10px; top: 0; width: calc(var(--w) - 20px); height: var(--bd);
+  transform-origin: center top;
+  transform: translateZ(calc(var(--bd) * -0.5)) rotateX(90deg);
+  background: linear-gradient(90deg, var(--ncb-leather-1), var(--ncb-leather-2));
+}
+.ncb-btail{
+  left: 10px; top: var(--h); width: calc(var(--w) - 20px); height: var(--bd);
+  transform-origin: center top;
+  transform: translateZ(calc(var(--bd) * 0.5)) rotateX(-90deg);
+  background: linear-gradient(90deg, var(--ncb-leather-3), #000);
+}
+
+/* ---- the spine ----------------------------------------------------
+   One plane, shaded as a cylinder rather than faceted: at this size the
+   gradient carries the roll and three facets would only cost nodes. */
 .ncb-spine{
-  position: absolute; top: 0; left: 0; width: var(--d); height: var(--h);
-  transform-origin: left center; transform: rotateY(-90deg) translateX(calc(var(--d) * -1));
+  position: absolute; left: 0; top: 0; width: var(--d); height: var(--h);
+  transform-origin: left center;
+  transform: translateZ(calc(var(--half) * -1)) rotateY(-90deg);
   border-radius: 3px 1px 1px 3px;
   background:
-    radial-gradient(90% 55% at 50% 14%, rgba(255,238,218,.13), transparent 64%),
-    linear-gradient(92deg, var(--ncb-leather-3), var(--ncb-leather-1) 44%, var(--ncb-leather-2));
-  box-shadow: inset 0 0 0 1px var(--ncb-leather-edge),
-              inset 3px 0 9px rgba(0,0,0,.5), inset -3px 0 9px rgba(0,0,0,.5);
+    radial-gradient(90% 60% at 50% 12%, rgba(255,238,218,.12), rgba(0,0,0,0) 64%),
+    linear-gradient(90deg, var(--ncb-leather-3) 0%, var(--ncb-leather-2) 18%,
+      var(--ncb-leather-1) 52%, var(--ncb-leather-2) 82%, var(--ncb-leather-3) 100%);
+  box-shadow: inset 0 0 0 1px var(--ncb-leather-edge);
 }
 /* Two raised bands, the way a bound spine is stitched. */
 .ncb-spine::before, .ncb-spine::after{
-  content: ''; position: absolute; left: 2px; right: 2px; height: 5px; border-radius: 3px;
-  background: linear-gradient(180deg, rgba(255,234,208,.15), rgba(0,0,0,.32));
+  content: ''; position: absolute; left: 1px; right: 1px; height: 5px; border-radius: 3px;
+  background: linear-gradient(180deg, rgba(255,234,208,.16), rgba(0,0,0,.34));
 }
-.ncb-spine::before{ top: 26px; }
-.ncb-spine::after{ bottom: 26px; }
+.ncb-spine::before{ top: 9%; }
+.ncb-spine::after{ bottom: 9%; }
 
-/* The closed page block: three cream faces, ruled so they read as a stack
-   of leaves rather than a slab. */
-.ncb-edge{ position: absolute; backface-visibility: hidden; transition: opacity 300ms linear; }
-.ncb.is-open .ncb-edge-fore{ opacity: 0; }
-.ncb-edge-fore{
-  top: 0; right: 0; width: var(--d); height: var(--h);
-  transform-origin: right center; transform: rotateY(90deg) translateX(var(--d));
-  background:
-    linear-gradient(90deg, rgba(60,42,22,.34), rgba(0,0,0,0) 40%, rgba(60,42,22,.26)),
-    repeating-linear-gradient(90deg, var(--ncb-paper-1) 0 1.1px, var(--ncb-paper-3) 1.1px 2.2px);
-  border-radius: 2px;
-}
-.ncb-edge-head{
-  left: 0; top: 0; width: var(--w); height: var(--d);
-  transform-origin: center top; transform: rotateX(90deg);
-  background:
-    linear-gradient(180deg, rgba(50,35,18,.4), rgba(0,0,0,0) 48%, rgba(50,35,18,.26)),
-    repeating-linear-gradient(0deg, var(--ncb-paper-1) 0 1.1px, var(--ncb-paper-3) 1.1px 2.2px);
-}
-.ncb-edge-tail{
-  left: 0; bottom: 0; width: var(--w); height: var(--d);
-  transform-origin: center bottom; transform: rotateX(-90deg);
-  background:
-    linear-gradient(0deg, rgba(50,35,18,.44), rgba(0,0,0,0) 48%, rgba(50,35,18,.26)),
-    repeating-linear-gradient(0deg, var(--ncb-paper-1) 0 1.1px, var(--ncb-paper-3) 1.1px 2.2px);
-}
-
-/* The raised cross. Two bars rather than a path: crisper at this size, and
-   the bevel is a border-image-free inset shadow. */
-.ncb-cross{
-  position: absolute; left: 50%; top: 45%; width: 48px; height: 70px;
-  transform: translate(-50%,-50%) translateZ(2.5px); transform-style: preserve-3d;
-  transition: opacity 200ms linear;
-}
-.ncb.is-open .ncb-cross{ opacity: 0; transition-duration: 140ms; }
-.ncb-cross i{
-  position: absolute; display: block; border-radius: 2.5px;
-  background: linear-gradient(142deg, var(--ncb-gold-1), var(--ncb-gold-2) 46%, var(--ncb-gold-3));
-  box-shadow: inset 0 1px 0 rgba(255,250,232,.75), inset 0 -1px 1px rgba(0,0,0,.45),
-              0 2px 3px rgba(0,0,0,.5);
-}
-.ncb-cross i.v{ left: 50%; top: 0; width: 11px; height: 100%; transform: translateX(-50%); }
-.ncb-cross i.h{ top: 29%; left: 0; width: 100%; height: 11px; }
-
-/* The right-hand page lies on the block; both hinge on the spine. */
-.ncb-page{
-  position: absolute; top: 4px; height: calc(var(--h) - 8px); left: 0; width: var(--w);
+/* ---- the text block -----------------------------------------------
+   Inset by the square on three sides, and only as deep as the space
+   between the two boards. Ruled fine enough to read as leaves. */
+.ncb-edge{ position: absolute; backface-visibility: hidden; transition: opacity 260ms linear; }
+.ncb.is-open .ncb-edge{ opacity: 0; }
+.ncb-efore{
+  left: var(--bw); top: var(--sq); width: calc(var(--bz) * 2); height: var(--ph);
   transform-origin: left center;
-  background: linear-gradient(180deg, var(--ncb-paper-1), var(--ncb-paper-2));
-  border-radius: 1px 7px 7px 1px;
-  box-shadow: 0 2px 0 -0.5px var(--ncb-paper-2), 0 4px 0 -1px var(--ncb-paper-3),
-              0 6px 0 -1.5px var(--ncb-paper-2), 0 9px 18px rgba(0,0,0,.42);
+  transform: translateZ(var(--bz)) rotateY(90deg);
+  background:
+    linear-gradient(90deg, rgba(42,28,14,.42), rgba(0,0,0,0) 36%, rgba(42,28,14,.30)),
+    repeating-linear-gradient(90deg, var(--ncb-paper-2) 0 1.1px, var(--ncb-paper-4) 1.1px 2.2px);
 }
-/* Every page darkens toward the spine. That gradient is what makes a flat
+.ncb-ehead{
+  left: 0; top: var(--sq); width: var(--bw); height: calc(var(--bz) * 2);
+  transform-origin: center top;
+  transform: translateZ(calc(var(--bz) * -1)) rotateX(90deg);
+  background:
+    linear-gradient(180deg, rgba(40,27,14,.26), rgba(0,0,0,0) 46%, rgba(40,27,14,.2)),
+    repeating-linear-gradient(0deg, var(--ncb-paper-1) 0 1.1px, var(--ncb-paper-3) 1.1px 2.2px);
+}
+.ncb-etail{
+  left: 0; top: calc(var(--h) - var(--sq)); width: var(--bw); height: calc(var(--bz) * 2);
+  transform-origin: center top;
+  transform: translateZ(var(--bz)) rotateX(-90deg);
+  background:
+    linear-gradient(0deg, rgba(26,17,8,.62), rgba(26,17,8,.3) 48%, rgba(26,17,8,.5)),
+    repeating-linear-gradient(0deg, var(--ncb-paper-2) 0 1.1px, var(--ncb-paper-4) 1.1px 2.2px);
+}
+
+/* ---- the cross ----------------------------------------------------
+   One shape, not two bars. Two overlapping rectangles each carry their own
+   bevel and their own rounded ends, and the join shows; a clip-path cross
+   takes one continuous gradient across the whole form, the way a single
+   piece of foil would. Under it, the same shape in shadow, offset — the
+   leather pressed down around a stamp. */
+/* It is painted into the cover’s own surface, so it turns with the cover
+   and goes out of sight as that surface passes edge-on. Fading it out at
+   the start of the opening took the gold off the board before the board
+   had moved, which is the one moment the gold is doing anything. */
+.ncb-cross{
+  position: absolute; left: 50%; top: 44%;
+  width: calc(var(--w) * 0.27); height: calc(var(--w) * 0.4);
+  transform: translate(-50%,-50%);
+}
+.ncb-cross i{
+  position: absolute; inset: 0; display: block;
+  clip-path: polygon(38.5% 0, 61.5% 0, 61.5% 27%, 100% 27%, 100% 43.5%,
+                     61.5% 43.5%, 61.5% 100%, 38.5% 100%, 38.5% 43.5%,
+                     0 43.5%, 0 27%, 38.5% 27%);
+}
+.ncb-cross i.press{
+  transform: translate(1.5px, 2px);
+  background: rgba(0,0,0,.55);
+}
+.ncb-cross i.foil{
+  background:
+    linear-gradient(138deg, var(--ncb-gold-3) 0%, var(--ncb-gold-2) 22%,
+      var(--ncb-gold-1) 40%, var(--ncb-gold-2) 58%, var(--ncb-gold-3) 100%);
+}
+/* The light runs across the metal rather than round its outline: a rim on
+   all four sides is what made the first one read as a plastic badge. */
+.ncb-cross i.sheen{
+  background: linear-gradient(124deg, rgba(255,252,240,0) 30%,
+    rgba(255,252,240,.26) 38%, rgba(255,252,240,.3) 41%,
+    rgba(255,252,240,0) 49%);
+}
+
+/* ---- the pages ----------------------------------------------------
+   Every page darkens toward the spine. That gradient is what makes a flat
    plane read as a curved one, and it costs nothing. */
+.ncb-page{
+  position: absolute; top: var(--sq); left: 0; width: var(--bw); height: var(--ph);
+  background: linear-gradient(170deg, var(--ncb-paper-1), var(--ncb-paper-2));
+  border-radius: 1px 8px 8px 1px;
+  /* the few leaves under this one */
+  box-shadow: 0 1.5px 0 -0.5px var(--ncb-paper-2), 0 3px 0 -1px var(--ncb-paper-3),
+              0 4.5px 0 -1.5px var(--ncb-paper-2), 0 6px 0 -2px var(--ncb-paper-3),
+              0 7.5px 0 -2.5px var(--ncb-paper-2), 0 12px 22px rgba(0,0,0,.45);
+}
 .ncb-page::after{
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(90deg, rgba(74,54,30,.40), rgba(74,54,30,.10) 12%, rgba(0,0,0,0) 34%);
+  background: linear-gradient(90deg, rgba(66,48,26,.5), rgba(66,48,26,.18) 9%,
+    rgba(66,48,26,.05) 20%, rgba(0,0,0,0) 34%);
 }
-.ncb-page-r{ transform: translateZ(calc(var(--half) - 2px)); opacity: 0;
-  transition: opacity 240ms linear; }
+/* It lies on the same plane as the left page, and it is not revealed
+   until the cover has swung past it — at the block’s own depth it
+   would show through a cover that is still closing over it. */
+.ncb-page-r{
+  transform: translateZ(var(--pz)); opacity: 0;
+  transition: opacity 220ms linear 230ms;
+}
 .ncb.is-open .ncb-page-r{ opacity: 1; }
 
-/* The left-hand page lies ON the inside of the opened cover, so it is that
-   cover’s CHILD. It cannot z-fight with the surface it rests on, and it is
-   carried through every frame of the opening rather than being a second
-   thing animated to agree with the first. */
+/* The LEFT page is the same page as the right one, hinged at the spine and
+   turned all the way over. It is NOT a child of the cover: a leaf and a
+   board are different things that happen to travel together, and parenting
+   one to the other means that levelling the covers drops the page half a
+   book along with them. Turned 180 degrees it shows its back face, which
+   is exactly what is wanted — the gutter shading and the rounded fore-edge
+   corners mirror with it, so one rule describes both halves of the spread.
+   It leaves forty milliseconds after the cover, because a leaf lying under
+   a board has nothing holding it down once the board has gone. */
 .ncb-leafpage{
-  position: absolute; top: 4px; bottom: 4px; left: 5px; right: 2px;
-  transform: translateZ(1.5px);
-  background: linear-gradient(180deg, var(--ncb-paper-1), var(--ncb-paper-2));
-  border-radius: 7px 1px 1px 7px;
-  box-shadow: 0 2px 0 -0.5px var(--ncb-paper-2), 0 4px 0 -1px var(--ncb-paper-3),
-              0 7px 14px rgba(0,0,0,.34);
-  opacity: 0; transition: opacity 200ms linear 140ms;
+  transform-origin: left center;
+  transform: translateZ(var(--pz)) rotateY(0deg); opacity: 0;
+  transition: opacity 200ms linear 230ms,
+              transform var(--ncb-cover-dur, 620ms) cubic-bezier(.34,.62,.2,1) 130ms;
 }
-.ncb.is-open .ncb-leafpage{ opacity: 1; }
-/* a mirrored face, so its gutter shading sits on the other side */
-.ncb-leafpage::after{
-  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(270deg, rgba(74,54,30,.38), rgba(74,54,30,.10) 12%, rgba(0,0,0,0) 34%);
+.ncb.is-open .ncb-leafpage{
+  transform: translateZ(var(--pz)) rotateY(-180deg); opacity: 1;
 }
+/* A Bible is set in two columns. Even ruling right across the leaf is a
+   legal pad, and a reader knows the difference without being able to say
+   why. The mask is the column gutter. */
 .ncb-rule{
-  position: absolute; left: 12%; right: 11%; top: 15%; bottom: 15%;
-  background: repeating-linear-gradient(180deg, rgba(92,72,46,.21) 0 1px, rgba(0,0,0,0) 1px 9px);
+  position: absolute; left: 10%; right: 9%; top: 13%; bottom: 14%;
+  background: repeating-linear-gradient(180deg, rgba(92,72,46,.2) 0 1px, rgba(0,0,0,0) 1px 6px);
+  -webkit-mask-image: linear-gradient(90deg, #000 0 45.5%, rgba(0,0,0,0) 45.5% 54.5%, #000 54.5%);
+  mask-image: linear-gradient(90deg, #000 0 45.5%, rgba(0,0,0,0) 45.5% 54.5%, #000 54.5%);
 }
-/* A seam where the halves meet. Without it two lit planes simply abut and
-   the spread reads as one sheet with a line down it. */
+/* A seam where the halves meet, and the shadow each page casts into it.
+   Without it two lit planes simply abut and the spread reads as one sheet
+   with a line down it. */
 .ncb-gutter{
-  position: absolute; top: 5px; bottom: 5px; left: 0; width: 30px;
-  transform: translateX(-15px) translateZ(calc(var(--half) + 1px));
-  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(46,32,18,.30) 38%,
-              rgba(32,22,13,.42) 50%, rgba(46,32,18,.30) 62%, rgba(0,0,0,0));
-  opacity: 0; transition: opacity 300ms linear 180ms; z-index: 6;
+  position: absolute; top: var(--sq); bottom: var(--sq); left: 0;
+  width: calc(var(--w) * 0.14);
+  transform: translateX(calc(var(--w) * -0.07)) translateZ(calc(var(--pz) + 1px));
+  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(38,26,14,.3) 26%,
+    rgba(22,15,8,.56) 42%, rgba(12,8,4,.72) 50%, rgba(22,15,8,.56) 58%,
+    rgba(38,26,14,.3) 74%, rgba(0,0,0,0));
+  opacity: 0; transition: opacity 260ms linear 300ms; z-index: 6;
 }
 .ncb.is-open .ncb-gutter{ opacity: 1; }
 
-/* The leaf that turns when a reader moves between books. One leaf, not a
-   simulated stack: at this size a second turning page is invisible and
-   costs another composited layer. */
+/* ---- the ribbon ---------------------------------------------------
+   It leaves the block at the tail, between the leaves, and hangs. One
+   element, one notch, and the thing stops looking like a prototype. */
+/* Short enough to stay inside the book’s own silhouette. At a quarter of
+   the cover it hung past the stage and over the one button on the screen. */
+.ncb-ribbon{
+  position: absolute; left: 57%; top: calc(var(--h) - var(--sq) * 3);
+  width: calc(var(--w) * 0.05); height: calc(var(--w) * 0.17);
+  transform-origin: center top;
+  transform: translateZ(calc(var(--bz) * 0.1)) rotateX(-7deg);
+  background: linear-gradient(100deg, var(--ncb-ribbon-2), var(--ncb-ribbon-1) 42%,
+    var(--ncb-ribbon-2) 92%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+  box-shadow: 0 2px 6px rgba(0,0,0,.55);
+  transition: opacity 240ms linear;
+}
+.ncb.is-open .ncb-ribbon{ opacity: .9; }
+
+/* ---- the turning leaf ---------------------------------------------
+   One leaf, not a simulated stack: at this size a second turning page is
+   invisible and costs another composited layer. The wrapper carries the
+   depth so the only thing a gesture writes is an angle — a pixel offset
+   in the drag handler was a second place for the geometry to be wrong. */
+.ncb-turnwrap{
+  position: absolute; inset: 0; transform-style: preserve-3d;
+  transform: translateZ(calc(var(--pz) + 0.5px)); z-index: 5;
+}
 .ncb-turn{
-  position: absolute; top: 4px; height: calc(var(--h) - 8px); left: 0; width: var(--w);
+  position: absolute; top: var(--sq); left: 0; width: var(--bw); height: var(--ph);
   transform-origin: left center;
-  transform: translateZ(calc(var(--half) - 1px)) rotateY(0deg);
-  background: linear-gradient(180deg, var(--ncb-paper-1), var(--ncb-paper-2));
-  border-radius: 1px 7px 7px 1px;
-  box-shadow: 0 6px 14px rgba(0,0,0,.4);
-  opacity: 0; z-index: 5;
+  background: linear-gradient(170deg, var(--ncb-paper-1), var(--ncb-paper-2));
+  border-radius: 1px 8px 8px 1px;
+  box-shadow: 0 8px 18px rgba(0,0,0,.45);
+  opacity: 0;
 }
 /* The face darkens as it lifts, which is the whole of the lighting cue. */
 .ncb-turn::after{
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(90deg, rgba(74,54,30,.40), rgba(74,54,30,.10) 12%, rgba(0,0,0,0) 34%);
+  background: linear-gradient(90deg, rgba(66,48,26,.5), rgba(66,48,26,.18) 9%,
+    rgba(0,0,0,0) 34%);
 }
+
+/* ---- the ground ---------------------------------------------------
+   Drawn in the plane of the screen, not laid flat in 3D: the camera is
+   nearly level with the book, so a shadow rotated onto the floor
+   compresses to a line and the object floats. */
 .ncb-shadow{
-  position: absolute; left: 50%; top: 50%; width: 200px; height: 50px;
-  transform: translate(-50%,-50%) translateY(122px) rotateX(82deg);
-  background: radial-gradient(50% 50% at 50% 50%, rgba(0,0,0,.8), rgba(0,0,0,0) 70%);
-  filter: blur(8px);
-  transition: transform var(--ncb-dur, 780ms) cubic-bezier(.22,.72,.18,1), width var(--ncb-dur, 780ms) ease;
+  position: absolute; left: 50%; top: 50%;
+  width: calc(var(--w) * 1.08); height: calc(var(--w) * 0.17);
+  transform: translate(-50%,-50%) translateY(calc(var(--h) * 0.52));
+  background: radial-gradient(50% 50% at 50% 50%, rgba(0,0,0,.78), rgba(0,0,0,0) 72%);
+  filter: blur(9px);
+  transition: transform var(--ncb-dur, 640ms) cubic-bezier(.22,.72,.18,1),
+              width var(--ncb-dur, 640ms) ease;
 }
 .bx[data-scene="open"] .ncb-shadow, .bx[data-scene="turning"] .ncb-shadow{
-  width: 300px; transform: translate(-50%,-50%) translateY(132px) rotateX(82deg);
+  width: calc(var(--w) * 1.5);
+  transform: translate(-50%,-50%) translateY(calc(var(--h) * 0.42));
 }
 
 /* ---------------------------------------------------------
@@ -1336,7 +1509,12 @@ blockquote.verse-text{
   min-height: calc(100dvh - var(--tabbar-h) - var(--inset-top) - var(--inset-bottom) - 150px);
 }
 .bx-field{ flex: 1; display: flex; align-items: center; justify-content: center; }
-.bx-head{ text-align: center; min-height: 92px; }
+.bx-head{
+  display: grid; grid-template-columns: var(--touch-min) 1fr var(--touch-min);
+  align-items: center; gap: var(--space-xs);
+  text-align: center; min-height: 92px;
+}
+.bx-head-inner{ min-width: 0; }
 .bx-testament{
   font-family: var(--font-mono); font-size: var(--fs-micro); font-weight: 600;
   letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-faint);
@@ -1347,25 +1525,32 @@ blockquote.verse-text{
   margin-top: var(--space-xs);
 }
 .bx-chapter{ color: var(--text-dim); font-size: var(--fs-support); margin-top: 2px; }
-/* The title changes with the page it belongs to, so it moves with it. */
-.bx-head-inner{ transition: opacity 180ms linear, transform 180ms var(--ease); }
-.bx.is-swapping .bx-head-inner{ opacity: 0; transform: translateY(-4px); }
-/* It also ARRIVES after the book has opened and made room for it. The delay
-   is the opening’s own length; the class is set only when the introduction
-   is owed, so this plays with the opening and never on a repaint. No timer
-   sequences it, and the global reduced-motion rule removes it outright. */
+/* The title changes with the page it belongs to, so it moves with it — and
+   in the same direction. A name that fades straight up tells a reader that
+   something was replaced; one that leaves to the left tells them which way
+   through the book they just went. */
+.bx-head-inner{ transition: opacity 150ms linear, transform 150ms var(--ease); }
+.bx.is-swapping.is-next .bx-head-inner{ opacity: 0; transform: translateX(-14px); }
+.bx.is-swapping.is-prev .bx-head-inner{ opacity: 0; transform: translateX(14px); }
+@keyframes bx-in-next{ from{ opacity: 0; transform: translateX(16px); } }
+@keyframes bx-in-prev{ from{ opacity: 0; transform: translateX(-16px); } }
+.bx-head-inner.bx-in-next{ animation: bx-in-next 240ms var(--ease); }
+.bx-head-inner.bx-in-prev{ animation: bx-in-prev 240ms var(--ease); }
+/* It also ARRIVES while the book is still settling, not after it: the one
+   control a reader came for should not be invisible for two thirds of a
+   second. The class is set only when the introduction is owed, so this
+   plays with the opening and never on a repaint. No timer sequences it,
+   and the global reduced-motion rule removes it outright. */
 @keyframes bx-title-in{ from{ opacity: 0; transform: translateY(6px); } }
-.bx.is-introducing .bx-head-inner{ animation: bx-title-in 320ms var(--ease) 520ms backwards; }
+.bx.is-introducing .bx-head-inner{ animation: bx-title-in 280ms var(--ease) 360ms backwards; }
 .bx.is-introducing .bx-actions,
-.bx.is-introducing .bx-utils{ animation: bx-title-in 320ms var(--ease) 640ms backwards; }
+.bx.is-introducing .bx-utils{ animation: bx-title-in 280ms var(--ease) 450ms backwards; }
 
-.bx-arrows{
-  position: absolute; inset: 0; display: flex; align-items: center;
-  justify-content: space-between; pointer-events: none;
-}
+/* They belong to the title, not to the picture. Sitting on the stage they
+   covered the fore-edge of the open spread at every width, and a reader
+   had to decide whether they were part of the book. */
 .bx-arrow{
-  pointer-events: auto;
-  width: var(--touch-min); height: var(--touch-min);
+  width: var(--touch-min); height: var(--touch-min); flex: none;
   display: flex; align-items: center; justify-content: center;
   background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius-pill);
@@ -1388,7 +1573,12 @@ blockquote.verse-text{
 @media (orientation: landscape) and (max-height: 500px){
   /* The book spans all four rows, so it is the book that sets the height of
      the whole composition — compacting the text beside it buys nothing. */
-  .ncb{ --w: min(20vw, 152px); }
+  /* --w has to be set where the rest of the geometry is DERIVED from it.
+     Every other token is a calc() declared on .ncb-stage, and a calc()
+     resolves against the element it is declared on — so overriding --w
+     one level down gave a cover 152px wide on a block still 426px tall,
+     which hung the book through the tab bar. */
+  .ncb-stage{ --w: min(20vw, 152px); }
   .bx{
     display: grid; grid-template-columns: 44% 1fr;
     column-gap: var(--space-xl); align-content: center; min-height: 0;
@@ -1403,23 +1593,31 @@ blockquote.verse-text{
   .bx-actions{ margin-top: var(--space-sm); }
 }
 
-/* Leaving for the reader: the open book comes forward and flattens as the
-   page it becomes arrives over it. */
+/* Leaving for the reader: the open book comes toward the viewer, loses its
+   perspective entirely, and grows until the paper is the whole screen —
+   and only then gives way, while the chapter is already fading up over it.
+   The transform list is written out in the same order as .ncb.is-open so
+   the two interpolate function by function; a shorter list there made the
+   browser fall back to interpolating matrices, which takes the book on a
+   path through angles it was never posed at. */
 .bx.is-leaving .ncb{
-  transform: rotateX(4deg) scale(1.5) translate(calc(var(--w) / 2), -6px);
+  transform: rotateX(0deg) rotateY(0deg) scale(2.4) translate(calc(var(--w) / 2), -8px);
   opacity: 0;
-  transition: transform 420ms cubic-bezier(.4,0,.2,1), opacity 300ms linear 120ms;
+  transition: transform 460ms cubic-bezier(.36,0,.2,1), opacity 300ms linear 200ms;
 }
+.bx.is-leaving .ncb-shadow{ opacity: 0; transition: opacity 160ms linear; }
 .bx.is-leaving .bx-head-inner,
+.bx.is-leaving .bx-arrow,
 .bx.is-leaving .bx-actions,
-.bx.is-leaving .bx-utils{ opacity: 0; transition: opacity 200ms linear; }
+.bx.is-leaving .bx-utils{ opacity: 0; transition: opacity 160ms linear; }
 
 /* Reduced motion: the book is simply open. Every transform transition above
    is already switched off by the global rule; these keep the object from
    sitting in a half-built state while it waits for an animation that will
    never run. */
 @media (prefers-reduced-motion: reduce){
-  .ncb, .ncb-front, .ncb-page-r, .ncb-leafpage, .ncb-gutter, .ncb-shadow{ transition: none !important; }
+  .ncb, .ncb-front, .ncb-edge, .ncb-page-r, .ncb-leafpage, .ncb-gutter,
+  .ncb-ribbon, .ncb-shadow{ transition: none !important; }
   .bx.is-leaving .ncb{ opacity: 0; transform: none; }
 }
 .bible-jump{ margin-bottom: var(--space-lg); }
@@ -14295,7 +14493,9 @@ function bxLeave(){
   bxDrag = null;
   if(bxScene !== "reading") bxScene = "closed";
   const root = document.querySelector(".bx");
-  if(root) root.classList.remove("is-leaving", "is-swapping", "is-introducing");
+  if(root) root.classList.remove("is-leaving", "is-swapping", "is-introducing",
+    "is-next", "is-prev");
+  bxTitleFree();
 }
 
 /* Where the explorer opens. The reader’s own last location if they have
@@ -14321,21 +14521,33 @@ function bxResolveStart(){
 
 /* ---------- the object ---------- */
 function bibleObjectHtml(){
+  /* Both boards are built the same way, because they are the same thing. */
+  const board = function(extra){
+    return '<div class="ncb-out ncb-leather">' + (extra || '') + '</div>' +
+      '<div class="ncb-bedge ncb-bfore"></div>' +
+      '<div class="ncb-bedge ncb-bhead"></div>' +
+      '<div class="ncb-bedge ncb-btail"></div>';
+  };
   return '<div class="ncb-stage" aria-hidden="true">' +
     '<div class="ncb" id="bxBook">' +
-      '<div class="ncb-face ncb-back ncb-leather"></div>' +
+      '<div class="ncb-cover ncb-backc">' + board() +
+        '<div class="ncb-in"></div>' +
+      '</div>' +
       '<div class="ncb-spine"></div>' +
-      '<div class="ncb-edge ncb-edge-head"></div>' +
-      '<div class="ncb-edge ncb-edge-tail"></div>' +
-      '<div class="ncb-edge ncb-edge-fore"></div>' +
+      '<div class="ncb-edge ncb-ehead"></div>' +
+      '<div class="ncb-edge ncb-etail"></div>' +
+      '<div class="ncb-edge ncb-efore"></div>' +
+      '<div class="ncb-ribbon"></div>' +
       '<div class="ncb-page ncb-page-r"><div class="ncb-rule"></div></div>' +
-      '<div class="ncb-turn" id="bxTurn"><div class="ncb-rule"></div></div>' +
+      '<div class="ncb-turnwrap">' +
+        '<div class="ncb-turn" id="bxTurn"><div class="ncb-rule"></div></div>' +
+      '</div>' +
       '<div class="ncb-gutter"></div>' +
-      '<div class="ncb-face ncb-front ncb-leather">' +
-        '<div class="ncb-cross"><i class="v"></i><i class="h"></i></div>' +
-        '<div class="ncb-front-in">' +
-          '<div class="ncb-leafpage"><div class="ncb-rule"></div></div>' +
-        '</div>' +
+      '<div class="ncb-page ncb-leafpage"><div class="ncb-rule"></div></div>' +
+      '<div class="ncb-cover ncb-front">' +
+        board('<div class="ncb-cross"><i class="press"></i><i class="foil"></i>' +
+          '<i class="sheen"></i></div>') +
+        '<div class="ncb-in"></div>' +
       '</div>' +
     '</div>' +
     '<div class="ncb-shadow"></div>' +
@@ -14373,14 +14585,14 @@ function renderBibleHome(){
     bxResolveStart();
     host.innerHTML =
       '<div class="bx" data-scene="closed">' +
-        '<div class="bx-head"><div class="bx-head-inner" id="bxHead">' +
-          bxHeadHtml(bxBook() || books[0]) + '</div></div>' +
+        '<div class="bx-head">' +
+          '<button class="bx-arrow" id="bxPrev" onclick="bxGo(-1)" aria-label="Previous book"></button>' +
+          '<div class="bx-head-inner" id="bxHead">' +
+            bxHeadHtml(bxBook() || books[0]) + '</div>' +
+          '<button class="bx-arrow" id="bxNext" onclick="bxGo(1)" aria-label="Next book"></button>' +
+        '</div>' +
         '<div class="bx-field" id="bxField">' +
           bibleObjectHtml() +
-          '<div class="bx-arrows">' +
-            '<button class="bx-arrow" id="bxPrev" onclick="bxGo(-1)" aria-label="Previous book"></button>' +
-            '<button class="bx-arrow" id="bxNext" onclick="bxGo(1)" aria-label="Next book"></button>' +
-          '</div>' +
         '</div>' +
         '<div class="bx-actions">' +
           '<button class="btn-primary btn-block" id="bxRead" onclick="bxRead()">' +
@@ -14520,6 +14732,7 @@ function bxGo(dir){
   const root = document.querySelector(".bx");
   if(bxReduced() || !root || bxScene === "closed"){ bxPaint(); return; }
   bxTurnLeaf(dir);
+  bxDirClass(root, dir);
   root.classList.add("is-swapping");
   bxClearTimer();
   bxTimer = setTimeout(function(){
@@ -14527,7 +14740,34 @@ function bxGo(dir){
     bxPaint();
     const r = document.querySelector(".bx");
     if(r) r.classList.remove("is-swapping");
+    bxSwapTitle(dir);
   }, 170);
+}
+
+/* Which way the book went, so the name can leave and arrive on the right
+   side of the screen. Presentation only: the index has already moved. */
+function bxDirClass(root, dir){
+  root.classList.remove("is-next", "is-prev");
+  root.classList.add(dir > 0 ? "is-next" : "is-prev");
+}
+/* The new name arrives from the side the turn came from. Restarting the
+   animation needs the class gone and a layout read between, or the second
+   turn in a row sets a class that is already there and nothing plays. */
+function bxSwapTitle(dir){
+  const inner = document.getElementById("bxHead");
+  if(!inner || bxReduced()) return;
+  inner.style.transform = "";
+  inner.style.opacity = "";
+  inner.classList.remove("bx-in-next", "bx-in-prev");
+  void inner.offsetWidth;
+  inner.classList.add(dir > 0 ? "bx-in-next" : "bx-in-prev");
+}
+/* A cancelled gesture leaves nothing of itself behind. */
+function bxTitleFree(){
+  const inner = document.getElementById("bxHead");
+  if(!inner) return;
+  inner.style.transform = "";
+  inner.style.opacity = "";
 }
 
 /* One leaf, driven directly. It is reset before every turn, so a reader
@@ -14536,20 +14776,23 @@ function bxTurnLeaf(dir, fromProgress){
   const leaf = document.getElementById("bxTurn");
   if(!leaf) return;
   const start = typeof fromProgress === "number" ? fromProgress : 0;
-  const z = "translateZ(14px) ";
   leaf.style.transition = "none";
   leaf.style.opacity = "1";
   /* Forward: a leaf lifts from the right and lays over to the left.
      Backward: one comes back the other way, so it starts already turned. */
   const a0 = dir > 0 ? -174 * start : -174 * (1 - start);
-  leaf.style.transform = z + "rotateY(" + a0 + "deg)";
+  leaf.style.transform = bxLeafAngle(a0);
   /* Force the start frame before the transition is attached, or the browser
      coalesces both writes and nothing moves. */
   void leaf.offsetWidth;
   leaf.style.transition = "transform 520ms cubic-bezier(.42,.05,.32,1)";
-  leaf.style.transform = z + "rotateY(" + (dir > 0 ? -174 : 0) + "deg)";
+  leaf.style.transform = bxLeafAngle(dir > 0 ? -174 : 0);
   bxLeafHide(520);
 }
+/* The leaf is placed by .ncb-turnwrap, which knows the depth of the block.
+   A pixel offset written here was a second copy of the geometry, and it
+   was wrong at every size but the one it was typed at. */
+function bxLeafAngle(deg){ return "rotateY(" + deg + "deg)"; }
 function bxLeafHide(ms){
   if(bxLeafTimer) clearTimeout(bxLeafTimer);
   bxLeafTimer = setTimeout(function(){
@@ -14600,15 +14843,22 @@ function bxMove(e){
   if(leaf){
     leaf.style.transition = "none";
     leaf.style.opacity = "1";
-    leaf.style.transform = "translateZ(14px) rotateY(" +
-      (dir > 0 ? -174 * p : -174 * (1 - p)) + "deg)";
+    leaf.style.transform = bxLeafAngle(dir > 0 ? -174 * p : -174 * (1 - p));
+  }
+  /* The name of the book travels with the leaf rather than waiting for it.
+     An eighth of the distance: enough to feel attached to the finger,
+     little enough that a long drag does not push it off its own line. */
+  const inner = document.getElementById("bxHead");
+  if(inner){
+    inner.style.transform = "translateX(" + (dx * 0.12).toFixed(1) + "px)";
+    inner.style.opacity = String(1 - p * 0.75);
   }
   bxDrag.p = p; bxDrag.dir = dir;
 }
 function bxUp(e){
   if(!bxDrag || (e && e.pointerId !== bxDrag.id)) return;
   const d = bxDrag; bxDrag = null;
-  if(d.axis !== "x" || !d.dir){ return; }
+  if(d.axis !== "x" || !d.dir){ bxTitleFree(); return; }
   const dt = Math.max(1, Date.now() - d.t);
   const fast = (d.p * 150) / dt > 0.45;
   const leaf = document.getElementById("bxTurn");
@@ -14619,10 +14869,11 @@ function bxUp(e){
     bxIndex = to; bxChapter = 1;
     if(leaf){
       leaf.style.transition = "transform 280ms cubic-bezier(.3,.1,.3,1)";
-      leaf.style.transform = "translateZ(14px) rotateY(" + (d.dir > 0 ? -174 : 0) + "deg)";
+      leaf.style.transform = bxLeafAngle(d.dir > 0 ? -174 : 0);
       bxLeafHide(280);
     }
     bxPaint();
+    bxSwapTitle(d.dir);
   } else {
     bxSnapBack(d);
   }
@@ -14630,10 +14881,11 @@ function bxUp(e){
 /* A cancelled gesture returns the leaf to where it came from. The book is
    unchanged, so nothing but the leaf has to be undone. */
 function bxSnapBack(d){
+  bxTitleFree();
   const leaf = document.getElementById("bxTurn");
   if(!leaf) return;
   leaf.style.transition = "transform 220ms cubic-bezier(.3,.1,.3,1)";
-  leaf.style.transform = "translateZ(14px) rotateY(" + (d.dir > 0 ? 0 : -174) + "deg)";
+  leaf.style.transform = bxLeafAngle(d.dir > 0 ? 0 : -174);
   bxLeafHide(220);
 }
 
@@ -14661,14 +14913,22 @@ function bxRead(){
      disappearance followed by an appearance. */
   root.classList.add("is-leaving");
   bxScene = "entering";
+  /* The movement is also a head start. loadBibleBook de-duplicates itself,
+     so warming the book here costs nothing and the reader often has its
+     text by the time it opens instead of a moment of "loading". It is only
+     a head start: nothing waits on it, and a book that has not arrived
+     still opens on the honest loading state it always did. */
+  if(typeof loadBibleBook === "function"){
+    loadBibleBook(translation, b.c).catch(function(){});
+  }
   bxTimer = setTimeout(function(){
     bxTimer = null;
-    /* 240ms is long enough to leave in. A chapter must not open over a
+    /* 210ms is long enough to leave in. A chapter must not open over a
        screen the reader walked to while the book was still moving. */
     if(currentTab !== "bible" || bxScene !== "entering") return;
     openBibleAt(b.c, chapter);
     bxScene = "reading";
-  }, 240);
+  }, 210);
 }
 
 /* ---------- the book list, kept ---------- */

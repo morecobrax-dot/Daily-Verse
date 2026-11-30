@@ -9551,11 +9551,170 @@ function testBibleObject(){
   })();
 }
 
+function testBoundBook(){
+  section('CONTRACT 59 — it is built like a bound book, and it can be acted on at once');
+  const src = H.readApp();
+  const style = (src.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
+  const js = H.mainScript(src);
+  const art = style.slice(style.indexOf('.ncb-stage{'), style.indexOf('.bible-jump{'));
+  const body = function(fn){
+    const i = js.indexOf('function ' + fn + '(');
+    return i === -1 ? '' : js.slice(i, js.indexOf('\nfunction ', i + 10));
+  };
+  const rule = function(sel){
+    const i = art.indexOf(sel + '{');
+    return i === -1 ? '' : art.slice(i, art.indexOf('}', i));
+  };
+
+  sub('one rule places every face of the volume');
+  /* The first version placed a face at constant x with
+     rotateY(90deg) translateX(--d), which rotates about the element's own
+     edge and THEN slides the result a whole depth back along z. The page
+     block ended up half a thickness behind the cover, a slot of background
+     showed between the two, and the book read as two objects that happened
+     to be near each other. Every face is now placed the same way: move to
+     the near z first, then turn. */
+  T('no face is slid along x after it has been turned',
+    art.indexOf('rotateY(90deg) translateX(') === -1 &&
+    art.indexOf('rotateY(-90deg) translateX(') === -1 &&
+    art.indexOf('rotateX(90deg) translateX(') === -1);
+  const turns = art.match(/transform:[^;]*rotate[XY]\((-?90)deg\)[^;]*;/g) || [];
+  T('every quarter turn is preceded by the depth it turns at', turns.length > 0 &&
+    turns.every(function(t){
+      const r = t.search(/rotate[XY]\(-?90deg\)/);
+      return t.indexOf('translateZ(') !== -1 && t.indexOf('translateZ(') < r;
+    }), turns.length + ' faces');
+
+  sub('the covers overhang the pages');
+  /* The square is the whole reason an open spread still reads as a book:
+     once the cover is lying flat the only leather left in view is the rim
+     around the paper. A text block the same size as its covers has none. */
+  T('there is a square, and it is a fraction of the cover',
+    /--sq: calc\(var\(--w\) \* 0\.0\d+\)/.test(art));
+  T('the text block is narrower than the board by it',
+    /--bw: calc\(var\(--w\) - var\(--sq\)\)/.test(art));
+  T('and its fore-edge stands at the block, not at the cover',
+    rule('.ncb-efore').indexOf('left: var(--bw)') !== -1);
+  T('the boards have a thickness of their own',
+    /--bd: calc\(var\(--w\) \* 0\.0\d+\)/.test(art) &&
+    rule('.ncb-bfore').indexOf('var(--bd)') !== -1 &&
+    rule('.ncb-bhead').indexOf('var(--bd)') !== -1);
+
+  sub('the two halves of the spread come to rest on one plane');
+  /* A step across the gutter is the first thing that reads as wrong,
+     because the gutter is the most looked-at line in the composition.
+     Both pages are placed by the same token so neither can drift. */
+  T('the plane is declared once', (art.match(/--pz:/g) || []).length === 1);
+  T('the right page rests on it', rule('.ncb-page-r').indexOf('translateZ(var(--pz))') !== -1);
+  T('and so does the left', rule('.ncb-leafpage').indexOf('translateZ(var(--pz))') !== -1);
+  T('neither is placed by a pixel count',
+    !/\.ncb-page-r\{[^}]*translateZ\(\s*-?\d/.test(art) &&
+    !/\.ncb-leafpage\{[^}]*translateZ\(\s*-?\d/.test(art));
+  /* One page rule for both halves: the left is the right one turned over,
+     so its gutter shading and its rounded fore-edge mirror with it. */
+  T('both halves are the same page',
+    src.indexOf('class="ncb-page ncb-leafpage"') !== -1 &&
+    src.indexOf('class="ncb-page ncb-page-r"') !== -1);
+
+  sub('the cover turns about the spine, and all the way');
+  /* Written translateZ() then rotateY() the axis is half a thickness in
+     FRONT of the spine: the laid-flat cover comes to rest a whole book
+     above its opposite number and the leather rim is twice as wide on the
+     left of the spread as on the right. */
+  const open = (art.match(/\.ncb\.is-open \.ncb-front\{[^}]*\}/) || [''])[0];
+  T('it turns before it is pushed out to the front',
+    open.indexOf('rotateY(') !== -1 &&
+    open.indexOf('rotateY(') < open.indexOf('translateZ('));
+  /* Stopping short of 180 tilts one half of the spread by the difference,
+     and buys nothing: nothing is co-planar with a cover lying flat. */
+  T('and it goes all the way over', open.indexOf('rotateY(-180deg)') !== -1);
+
+  sub('the leaf is placed by the stylesheet, not by the gesture');
+  /* A pixel depth written from a drag handler is a second copy of the
+     geometry, and it is wrong at every width but the one it was typed at. */
+  T('the angle helper writes an angle and nothing else',
+    /function bxLeafAngle\(deg\)\{ return "rotateY\(" \+ deg \+ "deg\)"; \}/.test(js));
+  ['bxTurnLeaf', 'bxMove', 'bxUp', 'bxSnapBack'].forEach(function(fn){
+    T(fn + ' writes no depth of its own', body(fn).indexOf('translateZ(') === -1);
+  });
+  T('the wrapper carries it instead',
+    rule('.ncb-turnwrap').indexOf('var(--pz)') !== -1);
+
+  sub('nothing a reader came for is invisible while the book finishes');
+  /* Opacity does not stop a tap, but a control nobody can see is a control
+     nobody has. The one reading action used to arrive at 640ms. */
+  const delays = (art.match(/\.bx\.is-introducing [^{]*\{ animation: bx-title-in \d+ms [^;]*? (\d+)ms backwards; \}/g) || []);
+  const nums = (style.match(/animation: bx-title-in \d+ms var\(--ease\) (\d+)ms backwards/g) || [])
+    .map(function(s){ return Number(s.match(/ (\d+)ms backwards/)[1]); });
+  T('the introduction is staggered, not stalled', nums.length === 2, nums.join(', '));
+  T('and its last arrival is inside half a second',
+    nums.length === 2 && Math.max.apply(null, nums) < 500, String(Math.max.apply(null, nums)));
+
+  sub('the arrows belong to the title they change');
+  /* Laid over the stage they covered the fore-edge of the open spread at
+     every width, and a reader had to work out whether they were part of
+     the picture. */
+  T('there is no overlay of arrows across the artwork', style.indexOf('.bx-arrows{') === -1);
+  /* From the markup forward: .bx-field is a class in the stylesheet long
+     before it is a div in the builder, so an unanchored search for it ends
+     the slice above the thing being sliced. */
+  const h0 = src.indexOf('<div class="bx-head">');
+  const head = src.slice(h0, src.indexOf('bx-field', h0));
+  T('both are inside the head', head.indexOf('id="bxPrev"') !== -1 &&
+    head.indexOf('id="bxNext"') !== -1 && head.indexOf('bx-head-inner') !== -1);
+  T('they are still named', /id="bxPrev"[^>]*aria-label="Previous book"/.test(src) &&
+    /id="bxNext"[^>]*aria-label="Next book"/.test(src));
+  T('and still a full target',
+    /\.bx-arrow\{[^}]*width: var\(--touch-min\); height: var\(--touch-min\)/.test(style));
+  T('the head makes room for them rather than overlapping them',
+    /\.bx-head\{[^}]*grid-template-columns: var\(--touch-min\) 1fr var\(--touch-min\)/
+      .test(style.replace(/\s+/g, ' ')));
+
+  sub('a gesture gives the title back');
+  /* The name is dragged with the finger by an inline transform. Every way
+     out of a drag has to clear it, or an abandoned swipe leaves the book's
+     name sitting off its own centre line until the next repaint. */
+  T('a cancelled drag frees it', body('bxSnapBack').indexOf('bxTitleFree()') !== -1);
+  T('an abandoned one frees it too',
+    /if\(d\.axis !== "x" \|\| !d\.dir\)\{ bxTitleFree\(\); return; \}/.test(js));
+  T('a committed one hands it to the arrival animation',
+    body('bxUp').indexOf('bxSwapTitle(d.dir)') !== -1);
+  T('and leaving the tab frees it as well',
+    body('bxLeave').indexOf('bxTitleFree()') !== -1 &&
+    /bxLeave\(\)[\s\S]{0,400}"is-next", "is-prev"/.test(js));
+  T('the helper is safe with no title on screen', (function(){
+    const app2 = H.loadApp({ sharedStorage: new Map() });
+    try { app2.ctx.bxTitleFree(); app2.ctx.bxSwapTitle(1); app2.ctx.bxSwapTitle(-1); }
+    catch (e) { return false; }
+    return app2.ctx.bxLeafAngle(-174) === 'rotateY(-174deg)';
+  })());
+
+  sub('the ribbon stays inside the book');
+  /* At a quarter of the cover it hung past the stage and over the one
+     button on the screen. */
+  const rib = rule('.ncb-ribbon').match(/height: calc\(var\(--w\) \* (0\.\d+)\)/);
+  T('it is shorter than a fifth of the cover', !!rib && Number(rib[1]) <= 0.18,
+    rib ? rib[1] : 'no height');
+
+  sub('the morph asks for the chapter before it opens it');
+  /* The book is in the air for 210ms either way. Spending it fetching is
+     the difference between arriving on the text and arriving on "loading". */
+  const read = body('bxRead');
+  T('the book is warmed as the movement starts',
+    read.indexOf('loadBibleBook(translation, b.c)') !== -1 &&
+    read.indexOf('loadBibleBook(translation, b.c)') < read.indexOf('setTimeout'));
+  T('but nothing waits on it', read.indexOf('await') === -1 &&
+    /loadBibleBook\(translation, b\.c\)\.catch\(/.test(read));
+  T('and the morph still checks it is wanted',
+    read.indexOf('currentTab !== "bible" || bxScene !== "entering"') !== -1);
+}
+
 module.exports = {
   T, section, sub, results, reset, testPortability, testHelpMe, testColdSaved, testDeviceMove, testHelpProduct,
   testHomeArt,
   testScreenSystem,
   testBibleObject,
+  testBoundBook,
   testCrisisActions,
   testBoot, testConfig, testStorage, testCollision, testMigration,
   testNavigation, testOverlays, testToast, testConfirmation, testForms,
