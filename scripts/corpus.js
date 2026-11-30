@@ -211,22 +211,41 @@ const EDITIONS = {
   'fra_fob':   { id: 'fra_fob',   language: 'Français',   lang: 'fr',
                  held: 'shifted psalm and epistle numbering, and duplicated verses in the source text' },
 
-  /* SHIPPED, both scripts. Public Domain, Redistributable and Certified.
-     Two separate publications, not one text transformed: eBible builds each
-     from its own source, and converting between scripts here would be this
-     app rewriting Chinese.
+  /* RETIRED IN v1.15.0, at the owner’s request. Nothing was wrong with
+     them: Public Domain, Redistributable and Certified, both audited and
+     both shipped from v1.9.0 to v1.14.2. They are `held` rather than
+     deleted because `held` is exactly the right shape for this — the pin,
+     the archive digests and the numbering audit all stay, and no reader
+     is offered the edition. Deleting the entry would throw away the
+     evidence that the bytes we once shipped were faithful copies.
 
-     They bridge 70 verse spans — one block of text printed across two verse
-     numbers, `<v v="20-21">` — which the VPL parser used to drop on the
-     floor. See verses(). The audit that found it is why these ship with 141
-     addresses of text rather than 141 blanks. */
-  'cmn-cu89s': { id: 'cmn-cu89s', language: '中文（简体）', lang: 'zh-Hans' },
-  'cmn-cu89t': { id: 'cmn-cu89t', language: '中文（繁體）', lang: 'zh-Hant' }
+     Two separate publications, not one text transformed: eBible builds
+     each from its own source, and converting between scripts here would
+     have been this app rewriting Chinese.
+
+     They bridge 70 verse spans — one block of text printed across two
+     verse numbers — which the VPL parser used to drop on the floor. See
+     verses(). The audit that found it is why they shipped with 141
+     addresses of text rather than 141 blanks, and it still runs. */
+  'cmn-cu89s': { id: 'cmn-cu89s', language: '中文（简体）', lang: 'zh-Hans',
+                 held: 'retired from the app at the owner\u2019s request in v1.15.0',
+                 retired: '1.15.0' },
+  'cmn-cu89t': { id: 'cmn-cu89t', language: '中文（繁體）', lang: 'zh-Hant',
+                 held: 'retired from the app at the owner\u2019s request in v1.15.0',
+                 retired: '1.15.0' }
 };
 const DEFAULT_EDITION = 'eng-web';
 /* The editions the app actually ships, in display order. */
 function shippedEditions(){
   return Object.keys(EDITIONS).filter(id => !EDITIONS[id].held);
+}
+/* Editions this app ONCE shipped and no longer offers. They are held, so no
+   reader is given one; they are listed because a reader who was reading in
+   one still has records that name it, and a record must be able to say
+   truthfully which edition it belongs to. An edition that was never shipped
+   is not retired — nobody can hold a record in it. */
+function retiredEditions(){
+  return Object.keys(EDITIONS).filter(id => EDITIONS[id].retired);
 }
 
 /* Two archives, each carrying something the other does not.
@@ -765,6 +784,6 @@ if(require.main === module){
   }
 }
 
-module.exports = { EDITIONS, DEFAULT_EDITION, CORPUS_ABSENT, isAbsence, vendorProblems, vendoredDir, vendoredEditions, shippedEditions, archivesFor, bookNames, bridgedSpans, CACHE, cacheDir, LOCK, readLock,
+module.exports = { EDITIONS, DEFAULT_EDITION, retiredEditions, CORPUS_ABSENT, isAbsence, vendorProblems, vendoredDir, vendoredEditions, shippedEditions, archivesFor, bookNames, bridgedSpans, CACHE, cacheDir, LOCK, readLock,
                    sha256, verses, superscriptions, unzip, cachedFile, derivedMeta,
                    revisionDecision, syncEdition, sync, adopt };

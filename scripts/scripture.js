@@ -965,6 +965,35 @@ function region(built){
   /* Only the books the canonical set actually uses — 54 of 66, and no reason
      to ship names for books nothing points at. */
   const usedBooks = [...new Set(built.passages.map(p => p.id.split('.')[0]))].sort();
+  /* An edition this app ONCE shipped and no longer offers. Enough of it is
+     emitted for a record that names it to describe itself truthfully — a
+     saved verse, a highlight, a passage somebody was learning. It is NOT
+     selectable and carries no text: the point is that a retired edition
+     keeps its own name instead of being quietly relabelled as the default.
+     Read from the lock, like every other edition: a title typed here would
+     be a claim where the publisher’s own metadata is evidence. */
+  const retiredRows = corpus.retiredEditions().map(id => {
+    const e = built.lock.editions[id];
+    const conf = corpus.EDITIONS[id];
+    if(!e) return null;
+    return '  ' + JSON.stringify(id) + ': {' +
+      " id: '" + esc(id) + "'," +
+      " title: '" + esc(e.title) + "'," +
+      " titleLocal: '" + esc(e.titleLocal || e.title) + "'," +
+      " abbr: '" + esc(e.abbr) + "'," +
+      " language: '" + esc(conf.language) + "'," +
+      " lang: '" + esc(conf.lang) + "'," +
+      " retiredIn: '" + esc(conf.retired) + "'," +
+      /* Its book names, so a record that names this edition still prints
+         its reference in the script its reader was reading. Without them a
+         passage somebody was learning in Chinese comes back as 'JHN 3:16'.
+         Under two kilobytes for both editions. */
+      "\n    books: { " + Object.keys(corpus.bookNames(id)).sort().map(code => {
+        const names = corpus.bookNames(id);
+        return names[code] ? "'" + code + "': '" + esc(names[code]) + "'" : null;
+      }).filter(Boolean).join(', ') + " } }";
+  }).filter(Boolean).join(',' + String.fromCharCode(10));
+
   const editionRows = corpus.shippedEditions().map(id => {
     const e = built.lock.editions[id];
     const conf = corpus.EDITIONS[id];
@@ -1107,6 +1136,15 @@ function region(built){
     '   changing edition changes the words on screen and nothing else. */',
     'const TRANSLATIONS = {',
     editionRows,
+    '};',
+    '',
+    '/* Editions this app ONCE shipped and no longer offers. Not selectable',
+    '   and carrying no text: enough of each for a record that names one — a',
+    '   saved verse, a highlight, a passage somebody was learning — to say',
+    '   truthfully which edition it belongs to, instead of being quietly',
+    '   relabelled as the default. */',
+    'const RETIRED_TRANSLATIONS = {',
+    retiredRows,
     '};',
     '',
     '/* Text for every edition other than the default, by canonical id. */',

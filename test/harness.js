@@ -360,6 +360,7 @@ const BRIDGE = [
   'DEVOTIONS', 'DEVOTIONS_VERSION', 'devotionProgress',
   'HELP', 'HELP_VERSION', 'HELP_URGENT', 'CRISIS_ACTIONS', 'helpProgress',
   'MEMORY', 'MEMORY_VERSION', 'MEMORY_MAX_VERSES', 'MEMORY_STAGES',
+  'RETIRED_TRANSLATIONS', 'retiredPreference',
   'scriptureMemory', 'memoryRevealed', 'memoryLoadTried',
   'openHelpPathId', 'openHelpStepId', 'helpStepCompleted',
   'openDevotionSeriesId', 'openDevotionEntryId',

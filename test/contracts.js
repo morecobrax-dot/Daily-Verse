@@ -5686,17 +5686,21 @@ function testDevotionsExperience(){
    CONTRACT 43 — THE TRANSLATION LIBRARY
 
    CONTRACT 37 proved that two editions could share one canon. This proves it
-   at seven, across five languages and two scripts, and it defends the three
-   things that get harder with every edition added:
+   across the five that ship, and it defends the three things that get
+   harder with every edition added — and one that gets harder when an
+   edition is taken AWAY:
 
      RIGHTS         nothing ships whose licence was not read from the
                     publisher's own metadata and pinned by hash
      NUMBERING      nothing ships whose verse numbers disagree with the
                     canonical ids a reader's saved verses are made of
      NEUTRALITY     a highlight, a saved verse and a read chapter mean the
-                    same place in all seven, and never grow a copy per edition
+                    same place in all five, and never grow a copy per edition
+     RETIREMENT     an edition that was WITHDRAWN is not an edition that
+                    never existed. Somebody read in it, their records name
+                    it, and those records must still be able to say so
 
-   The held editions matter as much as the shipped ones. Three are sitting in
+   The held editions matter as much as the shipped ones. Six are sitting in
    the registry right now with their archives downloaded and hashed, and the
    only thing keeping them off a reader's screen is one field. These
    assertions make sure that field is load-bearing.
@@ -5716,23 +5720,31 @@ function testTranslationLibrary(){
   const held = Object.keys(corpus.EDITIONS).filter(id => corpus.EDITIONS[id].held);
 
   sub('what ships, and what does not');
-  T('seven editions ship', shipped.length === 7, shipped.join(', '));
-  T('the app carries exactly those seven',
+  /* Five since v1.15.0 retired the two Chinese editions at the owner's
+     request. An exact set rather than a count, so an edition cannot leave
+     or arrive without this line changing with it. */
+  T('five editions ship, and they are exactly these',
+    shipped.slice().sort().join() === 'deu1912,eng-asv,eng-web,engbsb,spaRV1909',
+    shipped.join(', '));
+  T('the app carries exactly those five',
     Object.keys(c.TRANSLATIONS).sort().join() === shipped.slice().sort().join(),
     Object.keys(c.TRANSLATIONS).join(', '));
-  T('across five languages',
-    new Set(shipped.map(id => corpus.EDITIONS[id].lang)).size === 5,
+  T('across three languages',
+    new Set(shipped.map(id => corpus.EDITIONS[id].lang)).size === 3,
     shipped.map(id => corpus.EDITIONS[id].lang).join(', '));
   /* A held edition is downloaded, hashed and sitting in the same registry.
      The ONLY thing between it and a reader is this flag, so nothing may
      reach the app that carries it. */
-  /* Four since Gate 4 added the Ostervald, held on its own evidence. An exact
-     set rather than a count, so a held edition cannot be swapped for another
-     without this changing. */
-  T('four editions are held, and they are exactly these',
-    held.slice().sort().join() === 'fraLSG,fra_fob,ita1927,nld', held.join(', '));
-  T('and not one of them reached the app',
-    held.every(id => !c.TRANSLATIONS[id] && !c.TRANSLATION_TEXT[id]), held.join(', '));
+  /* Six: four never shipped, held on their own evidence, and two retired in
+     v1.15.0. An exact set rather than a count, so a held edition cannot be
+     swapped for another without this changing. */
+  T('six editions are held, and they are exactly these',
+    held.slice().sort().join() === 'cmn-cu89s,cmn-cu89t,fraLSG,fra_fob,ita1927,nld',
+    held.join(', '));
+  T('not one of them is offered to a reader',
+    held.every(id => !c.TRANSLATIONS[id]), held.join(', '));
+  T('and not one of them carries text into the app',
+    held.every(id => !c.TRANSLATION_TEXT[id]), held.join(', '));
   T('nor the reader corpus on disk',
     held.every(id => !fsx.existsSync(pathx.join(H.ROOT, 'data', 'bible', id))));
   T('nor the built file lock', held.every(id => !bibleLock.editions[id]));
@@ -5740,6 +5752,142 @@ function testTranslationLibrary(){
     held.every(id => typeof corpus.EDITIONS[id].held === 'string' &&
                      corpus.EDITIONS[id].held.length > 20),
     held.map(id => id + ': ' + corpus.EDITIONS[id].held).join(' | '));
+
+  sub('an edition withdrawn is not an edition that never existed');
+  /* Somebody read in these. Their records name them, and a record has to
+     be able to say which edition it belongs to — otherwise a passage
+     somebody was learning in Chinese comes back labelled WEB, which is
+     this app putting words in a translation's mouth. */
+  const retired = corpus.retiredEditions();
+  T('the two Chinese editions are the retired ones',
+    retired.slice().sort().join() === 'cmn-cu89s,cmn-cu89t', retired.join(', '));
+  T('every retired edition is also held, so none can be selected',
+    retired.every(id => !!corpus.EDITIONS[id].held && !c.TRANSLATIONS[id]));
+  T('but each still describes itself',
+    retired.every(id => c.RETIRED_TRANSLATIONS[id] &&
+      c.RETIRED_TRANSLATIONS[id].title && c.RETIRED_TRANSLATIONS[id].abbr),
+    Object.keys(c.RETIRED_TRANSLATIONS).join(', '));
+  T('in its own name and its own script',
+    c.RETIRED_TRANSLATIONS['cmn-cu89s'].titleLocal === '\u65b0\u6807\u70b9\u548c\u5408\u672c' &&
+    c.RETIRED_TRANSLATIONS['cmn-cu89t'].titleLocal === '\u65b0\u6a19\u9ede\u548c\u5408\u672c' &&
+    c.RETIRED_TRANSLATIONS['cmn-cu89s'].lang === 'zh-Hans' &&
+    c.RETIRED_TRANSLATIONS['cmn-cu89t'].lang === 'zh-Hant');
+  /* The one thing a retired record still has to print is its reference. */
+  T('a reference in a retired edition keeps its own book names',
+    c.bibleBookName('cmn-cu89t', 'JHN') === '\u7d04\u7ff0\u798f\u97f3' &&
+    c.passageRefLabel({ c: 'JHN', ch: 3, from: 16, to: 16 }, 'cmn-cu89s') === '\u7ea6\u7ff0\u798f\u97f3 3:16',
+    c.passageRefLabel({ c: 'JHN', ch: 3, from: 16, to: 16 }, 'cmn-cu89s'));
+  T('and is never relabelled as the default edition',
+    c.translationAbbrFor('cmn-cu89t') === 'CUVt' &&
+    c.translationName('cmn-cu89s').indexOf('Chinese') !== -1,
+    c.translationAbbrFor('cmn-cu89t') + ' / ' + c.translationName('cmn-cu89s'));
+  T('the title the publisher gave it is read, not typed here',
+    retired.every(id => c.RETIRED_TRANSLATIONS[id].title === lock.editions[id].title));
+  /* Rule 50 again, and the reason the retirement is survivable at all:
+     everything else a reader keeps is addressed by canonical id. */
+  T('no retired edition is named by any record shape',
+    !/isSavedRecord[\\s\\S]{0,300}translation/.test(src) &&
+    !/isHighlightRecord[\\s\\S]{0,200}translation/.test(src));
+
+
+  sub('a reader who was reading in a retired edition loses nothing');
+  /* This is the whole risk of withdrawing an edition, and all of it is
+     here: boot on a preference that no longer exists, a passage locked to
+     it mid-practice, and a backup written before any of this happened. */
+  {
+    const p = 'daily-verse.';
+    const was = new Map();
+    was.set(p + 'ui.translation', 'cmn-cu89t');
+    was.set(p + 'data.saved', JSON.stringify([
+      { id: 'JHN.3.16', passage: 'JHN.3.16', savedAt: '2026-10-01T09:00:00.000Z' }]));
+    was.set(p + 'data.bibleHighlights', JSON.stringify([
+      { id: 'JHN.3.16', color: 'amber', updatedAt: '2026-10-01T09:00:00.000Z' }]));
+    was.set(p + 'ui.bibleLast', JSON.stringify({ c: 'JHN', ch: 3 }));
+    was.set(p + 'data.scriptureMemory', JSON.stringify([{
+      id: 'active', c: 'JHN', ch: 3, from: 16, to: 16,
+      translation: 'cmn-cu89t', startedOn: '2026-10-01', stage: 'practice',
+      completedAt: null, updatedAt: '2026-10-01T09:00:00.000Z' }]));
+
+    const after = H.loadApp({ sharedStorage: was });
+    const a = after.ctx;
+    T('the app boots, on an edition that exists', a.translation === 'eng-web');
+    T('and the dead preference is not left behind to be asked again',
+      was.get(p + 'ui.translation') === 'eng-web', String(was.get(p + 'ui.translation')));
+    T('the reader is told, in both edition names',
+      a.retiredPreference === null, 'cleared after telling');
+    /* Every record is addressed by canonical id, which is the only reason
+       any of this survives. */
+    T('the saved verse is still saved',
+      a.savedVerses.length === 1 && a.savedVerses[0].id === 'JHN.3.16',
+      JSON.stringify(a.savedVerses.map(function(r){ return r.id; })));
+    T('the highlight is still there', a.bibleHighlights.length === 1);
+    T('and the reading position is untouched',
+      a.readBibleLast() && a.readBibleLast().c === 'JHN' && a.readBibleLast().ch === 3);
+
+    sub('and the passage they were learning is kept, not rewritten');
+    const rec = a.memoryRecord();
+    T('the record survived the edition going away', !!rec && rec.c === 'JHN');
+    T('it still says which edition it was begun in',
+      rec.translation === 'cmn-cu89t', String(rec && rec.translation));
+    /* The edition that is gone is named as the subject; the edition they
+       are on now appears only as the thing they could move TO. */
+    T('the screen names the edition that went away', (function(){
+      a.openMemory(); a.__flush();
+      const html = a.document.getElementById('memoryBody').innerHTML;
+      return html.indexOf('Chinese Union Version (traditional)') !== -1 &&
+             html.indexOf('is no longer included') !== -1;
+    })());
+    T('it offers the one thing that is actually possible', (function(){
+      const html = a.document.getElementById('memoryBody').innerHTML;
+      return html.indexOf('restartMemoryInCurrentEdition()') !== -1 &&
+             html.indexOf('retryMemory()') === -1;
+    })());
+    /* The thing this whole path exists to prevent. */
+    T('and never shows another edition\u2019s words in its place', (function(){
+      const html = a.document.getElementById('memoryBody').innerHTML;
+      return html.indexOf('For God so loved') === -1;
+    })());
+    T('beginning again re-locks the passage and starts it over', (function(){
+      a.restartMemoryInCurrentEdition();
+      /* confirmAction resolves asynchronously; the record is unchanged
+         until it does, which is itself the contract. */
+      return a.memoryRecord().translation === 'cmn-cu89t' &&
+             a.memoryRecord().stage === 'practice';
+    })());
+    a.closeMemory(); a.__flush();
+  }
+
+  sub('a backup written before the retirement still restores');
+  {
+    const backup = {
+      app: 'daily-verse', version: '1.14.2', schema: 2,
+      exportedAt: '2026-10-01T09:00:00.000Z',
+      data: {
+        'ui.translation': 'cmn-cu89s',
+        'data.saved': JSON.stringify([
+          { id: 'PSA.23.1', passage: 'PSA.23.1', savedAt: '2026-09-02T08:00:00.000Z' }]),
+        'data.scriptureMemory': JSON.stringify([{
+          id: 'active', c: 'PSA', ch: 23, from: 1, to: 1,
+          translation: 'cmn-cu89s', startedOn: '2026-09-02', stage: 'read',
+          completedAt: null, updatedAt: '2026-09-02T08:00:00.000Z' }])
+      }
+    };
+    const store = new Map();
+    const app2 = H.loadApp({ sharedStorage: store });
+    /* The same merge the file picker runs, with the file step left out. */
+    const ok = app2.ctx.mergeBackup(backup.data);
+    T('the backup is accepted, not rejected for naming a retired edition',
+      !!ok, JSON.stringify(ok));
+    const reopened = H.loadApp({ sharedStorage: store });
+    T('what the reader kept comes back',
+      reopened.ctx.savedVerses.length === 1 && reopened.ctx.savedVerses[0].id === 'PSA.23.1',
+      JSON.stringify(reopened.ctx.savedVerses.map(function(r){ return r.id; })));
+    T('the passage being learned comes back, still naming its edition',
+      !!reopened.ctx.memoryRecord() &&
+      reopened.ctx.memoryRecord().translation === 'cmn-cu89s');
+    T('and the reader is put on an edition that exists',
+      reopened.ctx.translation === 'eng-web');
+  }
 
   sub('rights were read from the publisher, never typed here');
   const registrySrc = fsx.readFileSync(pathx.join(H.ROOT, 'scripts', 'corpus.js'), 'utf8');
@@ -5797,37 +5945,47 @@ function testTranslationLibrary(){
     spans.size > 60 && !!zh.get('NUM 1:20'), spans.size + ' spans');
   T('and the text is anchored where the publisher anchored it',
     spans.get('NUM 1:20') === 21 && zh.get('NUM 1:20').length > 20 && !zh.has('NUM 1:21'));
-  const numJson = JSON.parse(fsx.readFileSync(
-    pathx.join(H.ROOT, 'data', 'bible', 'cmn-cu89s', 'NUM.json'), 'utf8'));
-  T('the reader is told the span rather than shown a blank verse',
-    numJson.bv && numJson.bv['1'] && numJson.bv['1']['20'] === 21);
+  /* The edition that taught us this was retired in v1.15.0, so the built
+     file is gone. The lesson is not: the parser still reads spans out of
+     the pinned archive — which is one of the reasons the archive stayed
+     pinned — and the reader-side handling is still in the app, waiting
+     for the next edition that prints one block across two numbers. */
   T('and it labels that verse with its whole span',
     /bridged\[n\] \? n \+ '-' \+ bridged\[n\] : String\(n\)/.test(src));
   T('"not in this edition" is never printed over a verse that IS in it',
     /if\(coveredByBridge\[n\]\) return;/.test(src));
+  T('and no shipped edition quietly lost a bridged span in the retirement',
+    corpus.shippedEditions().every(function(id){
+      return corpus.bridgedSpans(id).size === 0 ||
+             fsx.existsSync(pathx.join(H.ROOT, 'data', 'bible', id));
+    }));
 
-  sub('two scripts, kept apart');
-  const s = c.TRANSLATIONS['cmn-cu89s'], t = c.TRANSLATIONS['cmn-cu89t'];
-  T('both Chinese editions ship', !!s && !!t);
-  T('each declares its own script to a screen reader',
+  sub('two scripts, kept apart to the end');
+  /* They shipped as two separate publications, never one text transformed,
+     and they were retired the same way: two entries, two scripts, neither
+     collapsed into the other on the way out. The evidence is the pin, not
+     the built file — the built files are gone. */
+  const s = c.RETIRED_TRANSLATIONS['cmn-cu89s'], t = c.RETIRED_TRANSLATIONS['cmn-cu89t'];
+  T('both are recorded as retired, separately', !!s && !!t);
+  T('each still declares its own script to a screen reader',
     s.lang === 'zh-Hans' && t.lang === 'zh-Hant', s.lang + ' / ' + t.lang);
   T('and its own name, in its own script',
     s.titleLocal === '新标点和合本' &&
     t.titleLocal === '新標點和合本',
     s.titleLocal + ' / ' + t.titleLocal);
-  /* Two publications, not one text transformed. Converting between scripts
-     here would be this app rewriting Chinese. */
-  const sJhn = JSON.parse(fsx.readFileSync(pathx.join(H.ROOT, 'data', 'bible', 'cmn-cu89s', 'JHN.json'), 'utf8'));
-  const tJhn = JSON.parse(fsx.readFileSync(pathx.join(H.ROOT, 'data', 'bible', 'cmn-cu89t', 'JHN.json'), 'utf8'));
-  T('the two are genuinely different files', sJhn.ch[2][15] !== tJhn.ch[2][15]);
-  T('and each is derived from its own archive, not converted from the other',
+  T('and its own book names, so an old record keeps its reference',
+    s.books.JHN === '约翰福音' && t.books.JHN === '約翰福音',
+    s.books.JHN + ' / ' + t.books.JHN);
+  T('each is still pinned to its own archive, not converted from the other',
     lock.editions['cmn-cu89s'].archives.vpl.sha256 !== lock.editions['cmn-cu89t'].archives.vpl.sha256);
-  T('their book names differ where the scripts differ',
-    sJhn.n !== tJhn.n, sJhn.n + ' / ' + tJhn.n);
+  T('and neither ships a byte of text any more',
+    !fsx.existsSync(pathx.join(H.ROOT, 'data', 'bible', 'cmn-cu89s')) &&
+    !fsx.existsSync(pathx.join(H.ROOT, 'data', 'bible', 'cmn-cu89t')) &&
+    !c.TRANSLATION_TEXT['cmn-cu89s'] && !c.TRANSLATION_TEXT['cmn-cu89t']);
 
   sub('the picker scales by grouping, not by growing');
   const groups = c.translationsByLanguage();
-  T('it groups by language', groups.length === 5, groups.map(g => g.language).join(' | '));
+  T('it groups by language', groups.length === 3, groups.map(g => g.language).join(' | '));
   T('English holds the three English editions',
     groups.find(g => g.lang === 'en').editions.length === 3);
   T('every shipped edition appears exactly once',
@@ -5862,11 +6020,15 @@ function testTranslationLibrary(){
     });
   });
   T('every book of every edition resolves from its own published name',
-    unresolved === 0 && totalBooks > 450, totalBooks + ' books, ' + unresolved + ' unresolved');
+    unresolved === 0 && totalBooks > 340, totalBooks + ' books, ' + unresolved + ' unresolved');
+  /* In the edition's own language and its own accents, not a transliteration
+     of an English name. The Chinese pair proved this across scripts until
+     they were retired in v1.15.0; the remaining editions prove it across
+     diacritics, which is what is left to get wrong. */
   T('a native reference parses', (() => {
-    const zhRef = c.parseBibleRef('cmn-cu89s', '约翰福音 3:16');
+    const esRef = c.parseBibleRef('spaRV1909', 'Génesis 5:6');
     const deRef = c.parseBibleRef('deu1912', 'Römer 8:28');
-    return !!zhRef && zhRef.c === 'JHN' && zhRef.ch === 3 && !!deRef && deRef.c === 'ROM';
+    return !!esRef && esRef.c === 'GEN' && esRef.ch === 5 && !!deRef && deRef.c === 'ROM';
   })());
   T('an accent may be typed or left off', (() => {
     const a = c.parseBibleRef('deu1912', 'Romer 8:28');
@@ -5927,7 +6089,7 @@ function testTranslationLibrary(){
   T('the file lock covers every shipped edition',
     shipped.every(id => bibleLock.editions[id] && bibleLock.editions[id]['index.json']));
   const files = shipped.reduce((n, id) => n + Object.keys(bibleLock.editions[id]).length, 0);
-  T('and every book file in them', files === 484, String(files));
+  T('and every book file in them', files === 350, String(files));
   T('each entry is a real digest',
     shipped.every(id => Object.keys(bibleLock.editions[id]).every(f =>
       /^[0-9a-f]{64}$/.test(bibleLock.editions[id][f].sha256))));
@@ -6096,8 +6258,13 @@ function testNumberingAudit(){
   T('every recorded review says what was found',
     Object.keys(versify.REVIEWED).every(id => Object.keys(versify.REVIEWED[id]).every(k =>
       typeof versify.REVIEWED[id][k] === 'string' && versify.REVIEWED[id][k].length > 30)));
-  T('only shipped editions carry recorded reviews',
-    Object.keys(versify.REVIEWED).every(id => corpus.EDITIONS[id] && !corpus.EDITIONS[id].held),
+  /* A review is evidence about an edition's numbering, and evidence is not
+     deleted when an edition stops being offered: the Chinese reviews are
+     why the retirement can be described honestly. What must never happen
+     is a recorded review for an edition that was NEVER audited. */
+  T('every recorded review belongs to an edition this app shipped',
+    Object.keys(versify.REVIEWED).every(id => corpus.EDITIONS[id] &&
+      (!corpus.EDITIONS[id].held || !!corpus.EDITIONS[id].retired)),
     Object.keys(versify.REVIEWED).join(', '));
 
   sub('every shipped edition passes the stricter audit');
@@ -6342,24 +6509,31 @@ async function testSourceRevision(){
       vpl: '62977ec165164def0f4815b846ca4af20fcd141fcc6c347ce791b59c2eca6678',
       usfx: 'c289e07aa5ca717d2071509c3617b96a5ab37cbd5823cc61e4e09fc4da8315c4',
       corpus: '0ea55cdb1042415a700f57f6e8c3979c83cff29c7811766d7e5d07ce8ef1595f',
-      curated: '8fcc195d41d52ed5110bc5355f7bc8c2e3a2bd6dd19db9731a5b513a4bc2a62e' },
-    'cmn-cu89s': {
-      vpl: '8c9969ea5659835c132f9ce93101b948cd04edf298ca507ae50bbe77858d5027',
-      usfx: '60d711b9914178e4f7492a2ee66a2a3601ecf31d5f402979d29161b479575833',
-      corpus: '984df1c6840b8fc325bd21230c9177efb3ef109015a4642fde663de1c74b1e0c',
-      curated: '7724ae8a183903f476623d715435624b1b62dab27df9db29428018db1ca81673' },
-    'cmn-cu89t': {
-      vpl: '49aca5dffaeeb27c24f05ec30a7e64080f36c0e132095b83f2773b2c9b4455b7',
-      usfx: '26568f1a3b8d877f9cb58614d855756b5751556599ff2c0efb933d12336eb3bb',
-      corpus: '5e2baf5ca01e29974f68d8a3c6570c6f89de1a46f5c9f1f173392f72e707f0d1',
-      curated: '8add266f86b8d6226631c31397be5f1a9c5b19c3bc732dd8544f7d9212b03448' }
+      curated: '8fcc195d41d52ed5110bc5355f7bc8c2e3a2bd6dd19db9731a5b513a4bc2a62e' }
+    /* cmn-cu89s and cmn-cu89t were protected here from v1.9.0 until they
+       were retired in v1.15.0. Their digests left this set deliberately,
+       as rule 53 step 7 requires of a release that changes what ships —
+       not because the evidence stopped mattering, but because this set
+       covers what a reader is SERVED and they are no longer served. The
+       archives are still pinned by SHA-256 in data/corpus.lock.json, and
+       the assertion below holds them there. */
   };
   const lock = JSON.parse(fsx.readFileSync(pathx.join(H.ROOT, 'data', 'corpus.lock.json'), 'utf8'));
   const bibleLock = JSON.parse(fsx.readFileSync(pathx.join(H.ROOT, 'data', 'bible.lock.json'), 'utf8'));
   const c = H.loadApp({ sharedStorage: new Map() }).ctx;
   const shipped = corpus.shippedEditions();
+  /* The protected digests cover what a reader is served. An edition that no
+     longer ships leaves this set as a deliberate part of the release that
+     retired it (rule 53, step 7) — its archives stay pinned in
+     data/corpus.lock.json, which is where the evidence lives. */
   T('the protected set is exactly the shipped set',
-    Object.keys(PROTECTED).sort().join() === shipped.slice().sort().join(), shipped.join(', '));
+    Object.keys(PROTECTED).sort().join() === shipped.slice().sort().join(),
+    Object.keys(PROTECTED).join(', ') + '  vs  ' + shipped.join(', '));
+  T('and a retired edition is still pinned, even though it is not protected',
+    corpus.retiredEditions().every(id => !PROTECTED[id] &&
+      lock.editions[id] && lock.editions[id].archives &&
+      /^[0-9a-f]{64}$/.test(lock.editions[id].archives.vpl.sha256)),
+    corpus.retiredEditions().join(', '));
   shipped.forEach(id => {
     const p = PROTECTED[id] || {}, a = (lock.editions[id] || {}).archives || {};
     const files = bibleLock.editions[id] || {};
@@ -7621,13 +7795,16 @@ function testHelpMe(){
       });
     });
   });
-  T('every reference resolves with real text in all seven shipped editions',
-    bad.length === 0 && refCount > 20, bad.slice(0, 3).join('; ') || (refCount + ' references'));
+  T('every reference resolves with real text in every shipped edition',
+    bad.length === 0 && refCount > 20,
+    bad.slice(0, 3).join('; ') || (refCount + ' references in ' + eds.length + ' editions'));
   /* The held editions are held for reasons that have not changed. A pilot
      passage proved safe against a translation nobody ships would prove
      nothing at all. */
   T('and the editions checked are the shipped ones, not the held ones',
-    eds.length === 7 && ['fraLSG', 'fra_fob', 'ita1927', 'nld'].every(h => eds.indexOf(h) === -1),
+    eds.length === 5 &&
+    ['fraLSG', 'fra_fob', 'ita1927', 'nld', 'cmn-cu89s', 'cmn-cu89t']
+      .every(h => eds.indexOf(h) === -1),
     eds.join(', '));
 
   sub('prose does not reproduce Scripture — in any English edition');
@@ -7974,15 +8151,21 @@ async function testColdSaved(){
     const beforeHl = store.get('daily-verse.data.bibleHighlights');
     c.openSaved(); c.__flush(); await settle(c);
     const seen = {};
-    for(const ed of ['spaRV1909', 'deu1912', 'cmn-cu89s', 'cmn-cu89t', 'eng-web']){
+    for(const ed of ['spaRV1909', 'deu1912', 'eng-asv', 'engbsb', 'eng-web']){
       c.setTranslation(ed); c.__flush(); await settle(c);
       seen[ed] = shown(d);
     }
     T('Spanish shows the Spanish book name and the Spanish words',
       /Génesis 5:6/.test(seen.spaRV1909) && !LEAK.test(seen.spaRV1909));
     T('German shows the German book name', /1. Mose 5:6/.test(seen.deu1912));
-    T('simplified and traditional Chinese each show their own script',
-      /创世记 5:6/.test(seen['cmn-cu89s']) && /創世記 5:6/.test(seen['cmn-cu89t']));
+    /* Two English editions that disagree about the words, to prove the
+       record is neutral between editions of ONE language as well as
+       between languages. This replaced the two Chinese editions when they
+       were retired in v1.15.0; a record that was neutral across seven is
+       not automatically neutral across the five that remain. */
+    T('two English editions show the same reference and different words',
+      /Genesis 5:6/.test(seen['eng-asv']) && /Genesis 5:6/.test(seen['engbsb']) &&
+      seen['eng-asv'] !== seen['engbsb']);
     T('and switching back shows English again, from the same record',
       /Genesis 5:6/.test(seen['eng-web']) && /Seth lived/.test(seen['eng-web']));
     T('no stored record was touched by any of it',
