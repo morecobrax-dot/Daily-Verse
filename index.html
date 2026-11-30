@@ -2669,7 +2669,11 @@ blockquote.verse-quote[data-hl]{ background: var(--hl-bg); }
 .mem-ref{
   font-size: var(--fs-title); font-style: normal; color: var(--text);
 }
-.mem-verse{ margin: 0 0 var(--space-xl); }
+/* blockquote.verse-text sets margin: 0 and is MORE specific than a bare
+   class, so .mem-verse never got its gap and the stage buttons sat flush
+   against the last line of Scripture — on the one screen whose whole job
+   is reading a verse slowly. Matched specificity, not !important. */
+blockquote.mem-verse{ margin: 0 0 var(--space-xl); }
 .mem-hint, .mem-note{
   font-size: var(--fs-support); line-height: var(--lh-body);
   color: var(--text-faint); margin: 0 0 var(--space-lg);
@@ -3658,6 +3662,26 @@ function validateAppId(id){
 
    ========================================================= */
 const APP_UPDATES = [
+  {
+    id: 'v1-15-0',
+    version: '1.15.0',
+    title: 'The Reading Experience Update',
+    date: '2026-11-30',
+    summary: 'The Bible tab is a Bible now — one you open, turn through and read from. ' +
+             'There is a verse to learn by heart each week, a refreshed Today, and cleaner ' +
+             'layouts everywhere.',
+    improvements: [
+      'The Bible tab opens a book: it falls open where you last left off, turns between books with a swipe, and comes forward into the chapter you choose',
+      'Learn a verse by heart, one at a time, with a suggestion each week — read it, practise it, work from cues, then recall it',
+      'Any passage you are reading can become the verse you are learning, from the Bible reader',
+      'Today is one composed screen again, with what you have started gathered under it',
+      'Clearer spacing, headers and typography across every screen'
+    ],
+    fixes: [
+      'Simplified and Traditional Chinese are no longer included. If you were reading in one, the app tells you and moves you to the World English Bible — everything you saved, highlighted or wrote is kept',
+      'Reading sideways no longer leaves part of the page off the edge of the screen'
+    ]
+  },
   {
     id: 'v1-14-2',
     version: '1.14.2',

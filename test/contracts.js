@@ -10074,7 +10074,17 @@ function testScriptureMemory(){
         Object.keys(r).sort().join() === 'c,ch,completedAt,from,id,stage,startedOn,to,translation,updatedAt',
         Object.keys(r).sort().join());
 
-      sub('no Scripture is ever stored');
+      sub('nothing is set flush against the Scripture');
+  /* blockquote.verse-text sets margin: 0 and out-specifies a bare class, so
+     a rule written as `.mem-verse { margin: ... }` silently does nothing and
+     the stage buttons come to rest on the last line of the verse. Matched
+     specificity is the fix; this is here because it did not hold. */
+  const memStyle = (H.readApp().match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
+  T('the rule that spaces the memory verse can actually win',
+    /blockquote\.mem-verse\{[^}]*margin:[^}]*var\(--space-/.test(memStyle),
+    (memStyle.match(/[a-z]*\.mem-verse\{[^}]*\}/) || ['no rule'])[0]);
+
+  sub('no Scripture is ever stored');
       const raw = String(store.get('daily-verse.' + c.KEYS.scriptureMemory) || '');
       T('something was written', raw.length > 0 && raw.length < 400, raw.length + ' bytes');
       const words = c.passageVerses(REF, 'eng-web')[0].t.split(/\s+/)
