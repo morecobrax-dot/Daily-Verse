@@ -68,6 +68,7 @@ const SUITES = [
   C.testBibleObject,
   C.testBoundBook,
   C.testCrisisActions,
+  C.testScriptureMemory,
   C.testTranslationLibrary,
   C.testNumberingAudit,
   C.testSourceRevision,
