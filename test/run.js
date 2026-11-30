@@ -65,6 +65,7 @@ const SUITES = [
   C.testHelpProduct,
   C.testHomeArt,
   C.testScreenSystem,
+  C.testBibleObject,
   C.testCrisisActions,
   C.testTranslationLibrary,
   C.testNumberingAudit,

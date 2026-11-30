@@ -135,6 +135,100 @@ its height from the token now. A contract checks both the derivation and that
 the result still clears the 44px floor; a literal token match would have
 passed a `--tabbar-h` of 30px.
 
+## The Bible object
+
+The Bible tab is an explorer built around one dimensional book: closed on
+arrival, opening to the reader’s own last location, turning between books,
+and coming forward into the Scripture reader.
+
+### Why CSS 3D, and not a renderer
+
+Four approaches were weighed and one was prototyped before any of it was
+integrated (`AUDIT → UNDERSTAND → IMPLEMENT`; the prototype is not kept).
+
+| Approach | Why not |
+|---|---|
+| **Three.js, bundled** | ~600 KB on a 1.3 MB single file, for an object that is five flat planes and never needs a light model. Hard rule 8: no new dependency without being asked. |
+| **Hand-written WebGL** | A canvas, a render loop and a context to lose on backgrounding, to draw what six gradients already draw. |
+| **SVG with CSS transforms** | Good for the cross and the page edges, but an SVG cannot give separate faces real depth; the spine and the page block would be drawn, not placed. |
+| **CSS 3D transforms** | Chosen. |
+
+The object is one `preserve-3d` tree. The covers, the spine and the three
+cream faces of the page block are real planes in it, so the book rotates as
+a solid rather than as a picture of one. Everything material — leather,
+gilt, paper, the gold of the cross — is a gradient, which means:
+
+- **no asset**, so it works offline for the same reason the rest of the app
+  does: there is nothing to go and get;
+- **no runtime**, so nothing has to be initialised, kept alive or torn down;
+- **no loop**, so the tab costs nothing while a reader is looking at it.
+  `document.getAnimations()` is empty at rest, and a contract forbids
+  `infinite` anywhere in the object’s stylesheet.
+
+### The one structural idea
+
+**The spine is the left edge of `.ncb`, and the hinge for everything that
+opens.** The front cover does not disappear and get replaced by a page when
+the book opens — it swings about that hinge and *becomes* the left-hand
+side, carrying the left page as its own child. A child cannot z-fight with
+the surface it rests on, and it is carried through every frame of the
+opening rather than being a second thing animated to agree with the first.
+
+An earlier attempt hinged the left page on the fore-edge instead. The spread
+never formed, and no amount of tuning the angles would have fixed it.
+
+The one piece of arithmetic worth keeping: a spread is **two covers wide**,
+so opening slides the book right by half a cover to put the spine on the
+centre line, and scales down to stay inside the gutters.
+
+### Browsing is not reading
+
+The real risk in this feature is not the artwork. It is that moving
+*through* Scripture starts to look like moving through it. `bxIndex` and
+`bxChapter` are presentation state: never persisted, never written to the
+reading position, never a read session. `openBibleAt()` remains the only
+path that records anything, exactly as before — CONTRACT 58 turns through
+nine books, jumps to the far end and opens a chapter grid, and asserts that
+nothing was recorded.
+
+### Animation is presentation
+
+No canonical state is derived from an animation finishing. The scene is
+`open` the moment the class is applied, not when the transition ends, which
+also lets a reader take hold of the book while it is still opening.
+
+**No timer opens the book.** `renderBibleHome()` runs again whenever the
+reader closes and whenever an index arrives, so a timer started there is a
+timer started per repaint — an early version left thirty-one of them live
+under the stress contract. The beat before the cover swings is a CSS
+`transition-delay`; the title and the actions arrive on a keyframe delay
+hung on a class that is only set when the introduction is owed.
+
+Three timers remain, all per-interaction and all cleared by `bxLeave()`
+when the tab is left. The only one that could be noticed is the 240ms
+morph into the reader, and it checks it is still wanted before it opens
+anything: walking to another tab mid-morph must not drop a chapter over
+wherever the reader went.
+
+### What the explorer refuses
+
+No list of books, no table of chapter counts, no canonical order of its own.
+Everything about what exists comes from the edition’s own index — WEB
+Classic ships 81 books and the Berean 66, so a hardcoded 66 would be wrong
+in both directions. Revelation does not wrap round to Genesis. A remembered
+book the current edition does not ship falls back to its first book without
+destroying the remembered position, because another edition can still show
+it. A chapter past the end of this edition’s copy of a book is clamped to
+one that exists — editions number differently (rule 51).
+
+### Reduced motion
+
+A different screen, not a faster one: the book is simply open, the title is
+simply there, and a book change is a state swap. `bxMaybeOpen`, `bxGo` and
+`bxRead` each have a path that does not animate, and the stylesheet stops
+the object mid-build rather than leaving it part-way through a transition
+that will never run.
+
 ## The logo
 
 `scripts/icons.js` is the only place the mark is drawn. It emits the icons,

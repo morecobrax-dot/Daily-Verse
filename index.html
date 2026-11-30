@@ -105,6 +105,15 @@
      page is recognisably this app and not a white rectangle with a verse in
      it. Two values because dark needs light applied and light needs it taken
      away. */
+  /* The Bible object's own material. Dark brown leather and warm paper read
+     the same in both themes, because a Bible is not a surface of the app:
+     it is a thing sitting on one. Only the shadow under it changes, and the
+     shadow is painted, not a token. */
+  --ncb-leather-1: #503725; --ncb-leather-2: #3b2718; --ncb-leather-3: #261a11;
+  --ncb-leather-edge: rgba(255, 223, 190, 0.09);
+  --ncb-gold-1: #f7dfab; --ncb-gold-2: #d0a44d; --ncb-gold-3: #866120;
+  --ncb-paper-1: #f4ecd9; --ncb-paper-2: #e3d5b9; --ncb-paper-3: #c7b48d;
+
   --mark-ink: rgba(244,238,231,0.026);
   --mark-light: rgba(255,170,100,0.055);
   --stage-wash: radial-gradient(118% 62% at 50% 4%, rgba(255,145,71,0.065), rgba(255,145,71,0) 68%);
@@ -1092,6 +1101,327 @@ blockquote.verse-text{
 @media (hover: hover){ .book-row:hover{ color: var(--accent); } }
 .book-row:active{ opacity: 0.6; transition-duration: 0s; }
 
+/* =========================================================
+   THE BIBLE, AS AN OBJECT
+   ---------------------------------------------------------
+   One preserve-3d tree. Every face below is a real plane in it, so the
+   book rotates as a solid rather than as a picture of one. No canvas, no
+   WebGL, no asset: the material is gradients, which cost one paint each
+   and are available offline by construction. See DESIGN-NOTES.md for why
+   this was chosen over a rendering engine.
+
+   The SPINE is the left edge of .ncb and the hinge for everything that
+   opens, so the front cover does not become a different element when it
+   swings — it becomes the left-hand page, carrying that page as a child.
+   ========================================================= */
+.ncb-stage{
+  position: relative; width: 100%;
+  perspective: 1500px; perspective-origin: 50% 44%;
+  display: flex; align-items: center; justify-content: center;
+  /* The object is decoration over a navigation control: it never takes a
+     tap of its own, and it is not in the accessibility tree. */
+  pointer-events: none;
+}
+.ncb{
+  /* One number drives every face. 56vw closed, capped so a tablet does not
+     get a coffee-table Bible; the open spread is two covers wide, which is
+     why it scales down rather than growing the stage. */
+  --w: min(56vw, 300px); --h: calc(var(--w) * 1.38); --d: calc(var(--w) * 0.175);
+  --half: calc(var(--d) / 2);
+  position: relative; width: var(--w); height: var(--h);
+  transform-style: preserve-3d;
+  transition: transform var(--ncb-dur, 780ms) cubic-bezier(.22,.72,.18,1);
+  transform: rotateX(9deg) rotateY(-27deg);
+}
+/* Open: a spread is two covers wide, so the book slides right by half a
+   cover to put the spine on the centre line, and settles lower and flatter. */
+.ncb.is-open{
+  transform: rotateX(27deg) rotateY(0deg) scale(.72) translate(calc(var(--w) / 2), 16px);
+}
+.ncb-face{ position: absolute; inset: 0; backface-visibility: hidden; }
+
+/* Leather: a sheen, a body, and a grain fine enough not to read as cloth.
+   Two crossed repeating gradients at angles that do not beat against each
+   other — at 45 and 135 they moire into a visible diamond weave. */
+.ncb-leather{
+  background:
+    radial-gradient(135% 105% at 26% 14%, rgba(255,238,218,.15), rgba(255,238,218,0) 60%),
+    repeating-linear-gradient(107deg, rgba(255,232,205,.013) 0 1px, rgba(0,0,0,.017) 1px 3px),
+    repeating-linear-gradient(13deg,  rgba(255,232,205,.010) 0 1px, rgba(0,0,0,.014) 1px 4px),
+    linear-gradient(154deg, var(--ncb-leather-1), var(--ncb-leather-2) 48%, var(--ncb-leather-3));
+}
+.ncb-front{
+  transform-origin: left center;
+  transform: translateZ(var(--half));
+  border-radius: 2px 10px 10px 2px;
+  box-shadow: inset 0 0 0 1px var(--ncb-leather-edge),
+              inset 0 3px 7px rgba(255,228,198,.07),
+              inset -9px -14px 30px rgba(0,0,0,.52);
+  transition: transform var(--ncb-dur, 780ms) cubic-bezier(.34,.62,.2,1);
+  transform-style: preserve-3d;
+  z-index: 4;
+}
+/* The cover waits a beat before it swings, so the object is seen as an
+   object before it becomes a screen. A delay, not a timer: see bxMaybeOpen(). */
+.ncb.is-open .ncb-front{
+  transform: translateZ(var(--half)) rotateY(-177deg);
+  transition-delay: 150ms;
+}
+.ncb-front-in{
+  position: absolute; inset: 0; transform: rotateY(180deg);
+  backface-visibility: hidden; transform-style: preserve-3d;
+  border-radius: 10px 2px 2px 10px;
+  background:
+    radial-gradient(120% 100% at 72% 22%, rgba(255,238,218,.08), transparent 62%),
+    linear-gradient(200deg, #3d2a1b, #2b1d13);
+  box-shadow: inset 0 0 0 1px rgba(255,223,190,.06), inset 12px 0 28px rgba(0,0,0,.42);
+}
+.ncb-back{
+  transform: translateZ(calc(var(--half) * -1)) rotateY(180deg);
+  border-radius: 2px 10px 10px 2px;
+  box-shadow: inset 0 0 0 1px var(--ncb-leather-edge), inset -9px -12px 28px rgba(0,0,0,.55);
+}
+.ncb-spine{
+  position: absolute; top: 0; left: 0; width: var(--d); height: var(--h);
+  transform-origin: left center; transform: rotateY(-90deg) translateX(calc(var(--d) * -1));
+  border-radius: 3px 1px 1px 3px;
+  background:
+    radial-gradient(90% 55% at 50% 14%, rgba(255,238,218,.13), transparent 64%),
+    linear-gradient(92deg, var(--ncb-leather-3), var(--ncb-leather-1) 44%, var(--ncb-leather-2));
+  box-shadow: inset 0 0 0 1px var(--ncb-leather-edge),
+              inset 3px 0 9px rgba(0,0,0,.5), inset -3px 0 9px rgba(0,0,0,.5);
+}
+/* Two raised bands, the way a bound spine is stitched. */
+.ncb-spine::before, .ncb-spine::after{
+  content: ''; position: absolute; left: 2px; right: 2px; height: 5px; border-radius: 3px;
+  background: linear-gradient(180deg, rgba(255,234,208,.15), rgba(0,0,0,.32));
+}
+.ncb-spine::before{ top: 26px; }
+.ncb-spine::after{ bottom: 26px; }
+
+/* The closed page block: three cream faces, ruled so they read as a stack
+   of leaves rather than a slab. */
+.ncb-edge{ position: absolute; backface-visibility: hidden; transition: opacity 300ms linear; }
+.ncb.is-open .ncb-edge-fore{ opacity: 0; }
+.ncb-edge-fore{
+  top: 0; right: 0; width: var(--d); height: var(--h);
+  transform-origin: right center; transform: rotateY(90deg) translateX(var(--d));
+  background:
+    linear-gradient(90deg, rgba(60,42,22,.34), rgba(0,0,0,0) 40%, rgba(60,42,22,.26)),
+    repeating-linear-gradient(90deg, var(--ncb-paper-1) 0 1.1px, var(--ncb-paper-3) 1.1px 2.2px);
+  border-radius: 2px;
+}
+.ncb-edge-head{
+  left: 0; top: 0; width: var(--w); height: var(--d);
+  transform-origin: center top; transform: rotateX(90deg);
+  background:
+    linear-gradient(180deg, rgba(50,35,18,.4), rgba(0,0,0,0) 48%, rgba(50,35,18,.26)),
+    repeating-linear-gradient(0deg, var(--ncb-paper-1) 0 1.1px, var(--ncb-paper-3) 1.1px 2.2px);
+}
+.ncb-edge-tail{
+  left: 0; bottom: 0; width: var(--w); height: var(--d);
+  transform-origin: center bottom; transform: rotateX(-90deg);
+  background:
+    linear-gradient(0deg, rgba(50,35,18,.44), rgba(0,0,0,0) 48%, rgba(50,35,18,.26)),
+    repeating-linear-gradient(0deg, var(--ncb-paper-1) 0 1.1px, var(--ncb-paper-3) 1.1px 2.2px);
+}
+
+/* The raised cross. Two bars rather than a path: crisper at this size, and
+   the bevel is a border-image-free inset shadow. */
+.ncb-cross{
+  position: absolute; left: 50%; top: 45%; width: 48px; height: 70px;
+  transform: translate(-50%,-50%) translateZ(2.5px); transform-style: preserve-3d;
+  transition: opacity 200ms linear;
+}
+.ncb.is-open .ncb-cross{ opacity: 0; transition-duration: 140ms; }
+.ncb-cross i{
+  position: absolute; display: block; border-radius: 2.5px;
+  background: linear-gradient(142deg, var(--ncb-gold-1), var(--ncb-gold-2) 46%, var(--ncb-gold-3));
+  box-shadow: inset 0 1px 0 rgba(255,250,232,.75), inset 0 -1px 1px rgba(0,0,0,.45),
+              0 2px 3px rgba(0,0,0,.5);
+}
+.ncb-cross i.v{ left: 50%; top: 0; width: 11px; height: 100%; transform: translateX(-50%); }
+.ncb-cross i.h{ top: 29%; left: 0; width: 100%; height: 11px; }
+
+/* The right-hand page lies on the block; both hinge on the spine. */
+.ncb-page{
+  position: absolute; top: 4px; height: calc(var(--h) - 8px); left: 0; width: var(--w);
+  transform-origin: left center;
+  background: linear-gradient(180deg, var(--ncb-paper-1), var(--ncb-paper-2));
+  border-radius: 1px 7px 7px 1px;
+  box-shadow: 0 2px 0 -0.5px var(--ncb-paper-2), 0 4px 0 -1px var(--ncb-paper-3),
+              0 6px 0 -1.5px var(--ncb-paper-2), 0 9px 18px rgba(0,0,0,.42);
+}
+/* Every page darkens toward the spine. That gradient is what makes a flat
+   plane read as a curved one, and it costs nothing. */
+.ncb-page::after{
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, rgba(74,54,30,.40), rgba(74,54,30,.10) 12%, rgba(0,0,0,0) 34%);
+}
+.ncb-page-r{ transform: translateZ(calc(var(--half) - 2px)); opacity: 0;
+  transition: opacity 240ms linear; }
+.ncb.is-open .ncb-page-r{ opacity: 1; }
+
+/* The left-hand page lies ON the inside of the opened cover, so it is that
+   cover’s CHILD. It cannot z-fight with the surface it rests on, and it is
+   carried through every frame of the opening rather than being a second
+   thing animated to agree with the first. */
+.ncb-leafpage{
+  position: absolute; top: 4px; bottom: 4px; left: 5px; right: 2px;
+  transform: translateZ(1.5px);
+  background: linear-gradient(180deg, var(--ncb-paper-1), var(--ncb-paper-2));
+  border-radius: 7px 1px 1px 7px;
+  box-shadow: 0 2px 0 -0.5px var(--ncb-paper-2), 0 4px 0 -1px var(--ncb-paper-3),
+              0 7px 14px rgba(0,0,0,.34);
+  opacity: 0; transition: opacity 200ms linear 140ms;
+}
+.ncb.is-open .ncb-leafpage{ opacity: 1; }
+/* a mirrored face, so its gutter shading sits on the other side */
+.ncb-leafpage::after{
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(270deg, rgba(74,54,30,.38), rgba(74,54,30,.10) 12%, rgba(0,0,0,0) 34%);
+}
+.ncb-rule{
+  position: absolute; left: 12%; right: 11%; top: 15%; bottom: 15%;
+  background: repeating-linear-gradient(180deg, rgba(92,72,46,.21) 0 1px, rgba(0,0,0,0) 1px 9px);
+}
+/* A seam where the halves meet. Without it two lit planes simply abut and
+   the spread reads as one sheet with a line down it. */
+.ncb-gutter{
+  position: absolute; top: 5px; bottom: 5px; left: 0; width: 30px;
+  transform: translateX(-15px) translateZ(calc(var(--half) + 1px));
+  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(46,32,18,.30) 38%,
+              rgba(32,22,13,.42) 50%, rgba(46,32,18,.30) 62%, rgba(0,0,0,0));
+  opacity: 0; transition: opacity 300ms linear 180ms; z-index: 6;
+}
+.ncb.is-open .ncb-gutter{ opacity: 1; }
+
+/* The leaf that turns when a reader moves between books. One leaf, not a
+   simulated stack: at this size a second turning page is invisible and
+   costs another composited layer. */
+.ncb-turn{
+  position: absolute; top: 4px; height: calc(var(--h) - 8px); left: 0; width: var(--w);
+  transform-origin: left center;
+  transform: translateZ(calc(var(--half) - 1px)) rotateY(0deg);
+  background: linear-gradient(180deg, var(--ncb-paper-1), var(--ncb-paper-2));
+  border-radius: 1px 7px 7px 1px;
+  box-shadow: 0 6px 14px rgba(0,0,0,.4);
+  opacity: 0; z-index: 5;
+}
+/* The face darkens as it lifts, which is the whole of the lighting cue. */
+.ncb-turn::after{
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, rgba(74,54,30,.40), rgba(74,54,30,.10) 12%, rgba(0,0,0,0) 34%);
+}
+.ncb-shadow{
+  position: absolute; left: 50%; top: 50%; width: 200px; height: 50px;
+  transform: translate(-50%,-50%) translateY(122px) rotateX(82deg);
+  background: radial-gradient(50% 50% at 50% 50%, rgba(0,0,0,.8), rgba(0,0,0,0) 70%);
+  filter: blur(8px);
+  transition: transform var(--ncb-dur, 780ms) cubic-bezier(.22,.72,.18,1), width var(--ncb-dur, 780ms) ease;
+}
+.bx[data-scene="open"] .ncb-shadow, .bx[data-scene="turning"] .ncb-shadow{
+  width: 300px; transform: translate(-50%,-50%) translateY(132px) rotateX(82deg);
+}
+
+/* ---------------------------------------------------------
+   THE EXPLORER around it
+   --------------------------------------------------------- */
+.bx{
+  display: flex; flex-direction: column;
+  /* Header, tab bar and the view’s own padding, so the composition fills
+     what is actually left rather than a guessed fraction of the screen.
+     min-height, never height: at 320x720 with Large Text the content wins
+     and the page scrolls instead of clipping. */
+  min-height: calc(100dvh - var(--tabbar-h) - var(--inset-top) - var(--inset-bottom) - 150px);
+}
+.bx-field{ flex: 1; display: flex; align-items: center; justify-content: center; }
+.bx-head{ text-align: center; min-height: 92px; }
+.bx-testament{
+  font-family: var(--font-mono); font-size: var(--fs-micro); font-weight: 600;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-faint);
+}
+.bx-book{
+  font-family: var(--font-display); font-size: var(--fs-display); font-weight: 700;
+  line-height: var(--lh-tight); letter-spacing: -0.01em; color: var(--text);
+  margin-top: var(--space-xs);
+}
+.bx-chapter{ color: var(--text-dim); font-size: var(--fs-support); margin-top: 2px; }
+/* The title changes with the page it belongs to, so it moves with it. */
+.bx-head-inner{ transition: opacity 180ms linear, transform 180ms var(--ease); }
+.bx.is-swapping .bx-head-inner{ opacity: 0; transform: translateY(-4px); }
+/* It also ARRIVES after the book has opened and made room for it. The delay
+   is the opening’s own length; the class is set only when the introduction
+   is owed, so this plays with the opening and never on a repaint. No timer
+   sequences it, and the global reduced-motion rule removes it outright. */
+@keyframes bx-title-in{ from{ opacity: 0; transform: translateY(6px); } }
+.bx.is-introducing .bx-head-inner{ animation: bx-title-in 320ms var(--ease) 520ms backwards; }
+.bx.is-introducing .bx-actions,
+.bx.is-introducing .bx-utils{ animation: bx-title-in 320ms var(--ease) 640ms backwards; }
+
+.bx-arrows{
+  position: absolute; inset: 0; display: flex; align-items: center;
+  justify-content: space-between; pointer-events: none;
+}
+.bx-arrow{
+  pointer-events: auto;
+  width: var(--touch-min); height: var(--touch-min);
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  cursor: pointer; color: var(--text-dim);
+  transition: color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);
+}
+@media (hover: hover){ .bx-arrow:hover{ color: var(--text-dim); } }
+.bx-arrow:active{ opacity: .5; transition-duration: 0s; }
+.bx-arrow[disabled]{ opacity: .25; pointer-events: none; }
+
+.bx-actions{ display: flex; flex-direction: column; gap: var(--space-sm); margin-top: var(--space-lg); }
+.bx-utils{ display: flex; gap: var(--space-sm); margin-top: var(--space-sm); }
+.bx-utils .bible-util{ flex: 1; }
+
+/* The surface a reader drags. It sits over the stage, which is inert. */
+.bx-field{ position: relative; touch-action: pan-y; min-height: 230px; }
+/* A phone on its side has width, not height: stacking the same column puts
+   the one action a reader came for below the fold. The book takes the left,
+   everything that is words takes the right, and nothing has to scroll. */
+@media (orientation: landscape) and (max-height: 500px){
+  /* The book spans all four rows, so it is the book that sets the height of
+     the whole composition — compacting the text beside it buys nothing. */
+  .ncb{ --w: min(20vw, 152px); }
+  .bx{
+    display: grid; grid-template-columns: 44% 1fr;
+    column-gap: var(--space-xl); align-content: center; min-height: 0;
+  }
+  .bx-field{ grid-column: 1; grid-row: 1 / span 4; min-height: 0; }
+  .bx-head{ grid-column: 2; grid-row: 1; min-height: 0; text-align: left; }
+  .bx-actions{ grid-column: 2; grid-row: 2; margin-top: var(--space-md); }
+  .bx-utils{ grid-column: 2; margin-top: var(--space-xs); }
+  /* Twenty pixels, which is the difference between the last row clearing
+     the tab bar and sitting under it. */
+  .bx-book{ font-size: var(--fs-section); }
+  .bx-actions{ margin-top: var(--space-sm); }
+}
+
+/* Leaving for the reader: the open book comes forward and flattens as the
+   page it becomes arrives over it. */
+.bx.is-leaving .ncb{
+  transform: rotateX(4deg) scale(1.5) translate(calc(var(--w) / 2), -6px);
+  opacity: 0;
+  transition: transform 420ms cubic-bezier(.4,0,.2,1), opacity 300ms linear 120ms;
+}
+.bx.is-leaving .bx-head-inner,
+.bx.is-leaving .bx-actions,
+.bx.is-leaving .bx-utils{ opacity: 0; transition: opacity 200ms linear; }
+
+/* Reduced motion: the book is simply open. Every transform transition above
+   is already switched off by the global rule; these keep the object from
+   sitting in a half-built state while it waits for an animation that will
+   never run. */
+@media (prefers-reduced-motion: reduce){
+  .ncb, .ncb-front, .ncb-page-r, .ncb-leafpage, .ncb-gutter, .ncb-shadow{ transition: none !important; }
+  .bx.is-leaving .ncb{ opacity: 0; transform: none; }
+}
 .bible-jump{ margin-bottom: var(--space-lg); }
 
 /* Chapters. Big square targets, because this is the step between deciding
@@ -2785,6 +3115,20 @@ body.scroll-locked{
     <!-- Appears only while a verse is chosen. Part of the sheet's flex
          column, so it pushes the text up rather than floating over it. -->
     <div class="verse-dock" id="verseDock" hidden></div>
+  </div>
+</div>
+
+<!-- EVERY BOOK — the canonical list, which used to be the Bible tab itself.
+     It is a destination now rather than the front door, and it stays the
+     fastest way to reach a book a long way from the one on screen. -->
+<div class="overlay overlay-page" id="bibleBooksOverlay">
+  <div class="sheet">
+    <div class="page-topbar">
+      <button class="icon-btn" onclick="closeBibleBooks()" aria-label="Back"></button>
+      <div class="page-topbar-title">All books</div>
+      <span class="topbar-spacer"></span>
+    </div>
+    <div class="sheet-scroll" id="bibleBooksBody"></div>
   </div>
 </div>
 
@@ -10205,6 +10549,8 @@ function paintScreenTitle(tab){
    where it belongs: while hidden it could not be measured, so nothing could
    have kept it right while the reader was on another tab. */
 function goToTab(tab){
+  /* Whatever the Bible explorer had in flight belongs to the Bible tab. */
+  if(tab !== "bible") bxLeave();
   switchTab(tab);
   paintScreenTitle(tab);
   if(tab === 'today'){ renderToday(); centreSelectedDay(); }
@@ -13732,6 +14078,11 @@ function rememberBibleLast(code, chapter){
    book list when the edition index arrives. There is no intermediate
    "open the Bible" screen: one tap on the tab IS the Bible. */
 function enterBible(){
+  /* Entering the tab is what earns the introduction. closeBibleReader()
+     and refreshBibleForEdition() both repaint this screen too, and neither
+     should make a reader watch the book open again. */
+  bxWantsOpening = true;
+  bxWantsResync = true;
   refreshBibleForEdition();
   renderBibleHome();
   loadBibleIndex(translation).then(renderBibleHome).catch(function(){ renderBibleHome(); });
@@ -13749,6 +14100,9 @@ function closeBibleReader(){
   /* Continue reading, likewise. It was painted only on entering the tab, so
      after reading Ruth 2 it went on offering Psalm 119 until the reader left
      the Bible and came back. */
+  /* The explorer comes back to the book and chapter that were being read,
+     not to whatever was being browsed before the reader opened. */
+  bxWantsResync = true;
   if(currentTab === 'bible') renderBibleHome();
 }
 
@@ -13887,61 +14241,481 @@ function bibleRefLabel(ed, code, chapter){
   return bibleBookName(ed, code) + ' ' + chapter;
 }
 
+/* =========================================================
+   THE BIBLE EXPLORER
+   ---------------------------------------------------------
+   The tab used to be a directory: a Continue card, two utilities and
+   eighty-one book names. It is now one object a reader turns through.
+
+   BROWSING IS NOT READING. Nothing in here writes the reading position,
+   marks a chapter read, or starts a read session — openBibleAt() is still
+   the only path that does any of that, exactly as before. bxIndex and
+   bxChapter live for as long as the tab is on screen and are never
+   persisted, so swiping past Leviticus does not tell this app you read it.
+
+   Everything about what EXISTS still comes from the edition’s own index:
+   the order, the names, the chapter counts, which testament a book is in.
+   There is no second table of books here — WEB Classic ships 81 and the
+   Berean 66, and a hardcoded 66 would be wrong in both directions.
+   ========================================================= */
+
+/* Which book the explorer is showing, as an index into the edition’s own
+   ordered list, and which chapter is selected within it. Presentation
+   state: see the note above. */
+let bxIndex = 0;
+let bxChapter = 1;
+/* The scene the object is in. Animation is presentation, so nothing
+   canonical is ever derived from this. */
+let bxScene = "closed";
+/* Whether the opening is owed. Entering the tab earns one; coming back
+   from the reader does not — replaying the whole introduction every time
+   somebody closes a chapter would be a toll on the way to reading. */
+let bxWantsOpening = true;
+/* Whether the explorer should move to the reading position. Entering the
+   tab and closing the reader both earn it; a repaint on its own does not,
+   or a reader browsing Judges would be yanked back to Psalms by an index
+   arriving late. */
+let bxWantsResync = true;
+let bxTimer = null;
+let bxLeafTimer = null;
+let bxEditionBuilt = null;
+
+function bxReduced(){
+  return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+function bxBooks(){ return bibleBooks(translation); }
+function bxBook(){ return bxBooks()[bxIndex] || null; }
+function bxClearTimer(){ if(bxTimer){ clearTimeout(bxTimer); bxTimer = null; } }
+/* Leaving the tab ends every animation the explorer owns. Nothing here is
+   canonical, so there is nothing to save — the point is that no timer
+   outlives the screen that started it. */
+function bxLeave(){
+  bxClearTimer();
+  if(bxLeafTimer){ clearTimeout(bxLeafTimer); bxLeafTimer = null; }
+  bxDrag = null;
+  if(bxScene !== "reading") bxScene = "closed";
+  const root = document.querySelector(".bx");
+  if(root) root.classList.remove("is-leaving", "is-swapping", "is-introducing");
+}
+
+/* Where the explorer opens. The reader’s own last location if they have
+   one and this edition still ships that book; otherwise the first book the
+   edition lists. Never an invented position, and never a remembered one
+   that the current edition cannot show. */
+function bxResolveStart(){
+  const books = bxBooks();
+  if(!books.length) return false;
+  const last = readBibleLast();
+  if(last){
+    const i = books.findIndex(function(b){ return b.c === last.c; });
+    if(i !== -1){
+      bxIndex = i;
+      bxChapter = Math.min(Math.max(1, last.ch), books[i].ch);
+      return true;
+    }
+  }
+  bxIndex = 0;
+  bxChapter = 1;
+  return true;
+}
+
+/* ---------- the object ---------- */
+function bibleObjectHtml(){
+  return '<div class="ncb-stage" aria-hidden="true">' +
+    '<div class="ncb" id="bxBook">' +
+      '<div class="ncb-face ncb-back ncb-leather"></div>' +
+      '<div class="ncb-spine"></div>' +
+      '<div class="ncb-edge ncb-edge-head"></div>' +
+      '<div class="ncb-edge ncb-edge-tail"></div>' +
+      '<div class="ncb-edge ncb-edge-fore"></div>' +
+      '<div class="ncb-page ncb-page-r"><div class="ncb-rule"></div></div>' +
+      '<div class="ncb-turn" id="bxTurn"><div class="ncb-rule"></div></div>' +
+      '<div class="ncb-gutter"></div>' +
+      '<div class="ncb-face ncb-front ncb-leather">' +
+        '<div class="ncb-cross"><i class="v"></i><i class="h"></i></div>' +
+        '<div class="ncb-front-in">' +
+          '<div class="ncb-leafpage"><div class="ncb-rule"></div></div>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="ncb-shadow"></div>' +
+  '</div>';
+}
+
+/* ---------- the screen ---------- */
 function renderBibleHome(){
-  const host = document.getElementById('bibleBody');
+  const host = document.getElementById("bibleBody");
   if(!host) return;
   const ed = translation;
-  const groups = bibleGroups(ed);
-  let html = '';
+  const books = bxBooks();
 
-  const last = readBibleLast();
-  if(last && bibleHasBook(ed, last.c)){
-    html +=
-      '<div class="section-label">Continue reading</div>' +
-      '<button class="continue-card" onclick="openBibleAt(\'' + escapeAttr(last.c) + '\', ' + last.ch + ')">' +
-        '<span class="continue-study" lang="' + escapeAttr(activeTranslation().lang) + '">' +
-          escapeHtml(bibleRefLabel(ed, last.c, last.ch)) + '</span>' +
-        '<span class="continue-meta">' + escapeHtml(activeTranslation().title) + '</span>' +
-      '</button>';
-  }
-
-  html +=
-    '<div class="bible-utils">' +
-      '<button class="bible-util" onclick="openTranslationPicker()" ' +
-        'aria-label="Bible translation, ' + escapeAttr(activeTranslation().title) + '">' +
-        '<span class="bible-util-label">Translation</span>' +
-        '<span class="bible-util-value">' + escapeHtml(activeTranslation().abbr) + '</span>' +
-      '</button>' +
-      '<button class="bible-util" onclick="openBibleJump()">' +
-        '<span class="bible-util-label">Find</span>' +
-        '<span class="bible-util-value">Go to passage</span>' +
-      '</button>' +
-    '</div>';
-
-  if(!groups.length){
-    html += bibleIndexFailed[ed]
-      ? loadFailedHtml('the Bible', 'The books of ' + activeTranslation().title +
-          ' have not been downloaded to this device yet. Connect to the internet and try again.',
-          'retryBibleIndex()')
-      : '<div class="field-hint" style="margin-top:var(--space-lg)">Loading the books of ' +
-          escapeHtml(activeTranslation().title) + '…</div>';
-    host.innerHTML = html;
+  /* Nothing to explore yet: say which of the two true things it is. */
+  if(!books.length){
+    bxEditionBuilt = null;
+    host.innerHTML = bibleIndexFailed[ed]
+      ? loadFailedHtml("the Bible", "The books of " + activeTranslation().title +
+          " have not been downloaded to this device yet. Connect to the internet and try again.",
+          "retryBibleIndex()")
+      : '<div class="field-hint">Loading the books of ' +
+          escapeHtml(activeTranslation().title) + '\u2026</div>';
     return;
   }
 
+  /* Built once per edition. Rebuilding on every call would restart the
+     opening under a reader who had already watched it — renderBibleHome()
+     is called again whenever the reader closes and whenever the edition
+     index arrives. */
+  /* Rebuilt when the SUBJECT changes — a new edition, or arriving back on
+     this screen. Browsing between books does not rebuild: it repaints the
+     words and leaves the object mid-animation, which is the whole point of
+     keeping the two separable. */
+  if(bxEditionBuilt !== ed || bxWantsResync || !host.querySelector(".bx")){
+    bxResolveStart();
+    host.innerHTML =
+      '<div class="bx" data-scene="closed">' +
+        '<div class="bx-head"><div class="bx-head-inner" id="bxHead">' +
+          bxHeadHtml(bxBook() || books[0]) + '</div></div>' +
+        '<div class="bx-field" id="bxField">' +
+          bibleObjectHtml() +
+          '<div class="bx-arrows">' +
+            '<button class="bx-arrow" id="bxPrev" onclick="bxGo(-1)" aria-label="Previous book"></button>' +
+            '<button class="bx-arrow" id="bxNext" onclick="bxGo(1)" aria-label="Next book"></button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="bx-actions">' +
+          '<button class="btn-primary btn-block" id="bxRead" onclick="bxRead()">' +
+            escapeHtml(bxReadLabel()) + '</button>' +
+        '</div>' +
+        '<div class="bx-utils">' +
+          '<button class="bible-util" onclick="openBibleBooks()">' +
+            '<span class="bible-util-label">Books</span>' +
+            '<span class="bible-util-value">All books</span>' +
+          '</button>' +
+          '<button class="bible-util" onclick="bxChooseChapter()">' +
+            '<span class="bible-util-label">Chapter</span>' +
+            '<span class="bible-util-value" id="bxChapterValue">' +
+              escapeHtml(bxChapterValue(bxBook() || books[0])) + '</span>' +
+          '</button>' +
+        '</div>' +
+        '<div class="bx-utils">' +
+          '<button class="bible-util" onclick="openTranslationPicker()" ' +
+            'aria-label="Bible translation, ' + escapeAttr(activeTranslation().title) + '">' +
+            '<span class="bible-util-label">Translation</span>' +
+            '<span class="bible-util-value">' + escapeHtml(activeTranslation().abbr) + '</span>' +
+          '</button>' +
+          '<button class="bible-util" onclick="openBibleJump()">' +
+            '<span class="bible-util-label">Find</span>' +
+            '<span class="bible-util-value">Go to passage</span>' +
+          '</button>' +
+        '</div>' +
+      '</div>';
+    bxEditionBuilt = ed;
+    bxBindField();
+    bxArrowGlyphs();
+  } else if(bxIndex >= books.length){
+    /* The edition shrank under us. */
+    bxResolveStart();
+  }
+  bxWantsResync = false;
+
+  bxPaint();
+  bxMaybeOpen();
+}
+
+function bxArrowGlyphs(){
+  const p = document.getElementById("bxPrev"), n = document.getElementById("bxNext");
+  if(p && !p.innerHTML) p.innerHTML = chevronLeft(22);
+  if(n && !n.innerHTML) n.innerHTML = chevronRight(22);
+}
+
+/* The three pieces of text the explorer shows. They are built into the
+   shell’s own string as well as patched in afterwards, so a freshly built
+   screen is complete in one assignment and does not depend on a second
+   pass finding elements inside markup that may not be nodes yet. */
+function bxHeadHtml(b){
+  const groups = { ot: "Old Testament", nt: "New Testament", dc: "Deuterocanon" };
+  return '<div class="bx-testament">' + escapeHtml(groups[b.g] || "") + '</div>' +
+    '<div class="bx-book" lang="' + escapeAttr(activeTranslation().lang) + '">' +
+      escapeHtml(b.n) + '</div>' +
+    '<div class="bx-chapter">' + escapeHtml(bxChapterLine(b)) + '</div>';
+}
+function bxReadLabel(){ return bxIsResume() ? "Continue reading" : "Read chapter " + bxChapter; }
+function bxChapterValue(b){ return String(bxChapter) + " of " + String(b.ch); }
+
+/* The words, and only the words. Used for a change that must not disturb
+   the object — turning to another book keeps the animation it is in. */
+function bxPaint(){
+  const books = bxBooks();
+  const b = bxBook();
+  if(!b) return;
+  const head = document.getElementById("bxHead");
+  if(head) head.innerHTML = bxHeadHtml(b);
+  const val = document.getElementById("bxChapterValue");
+  if(val) val.textContent = bxChapterValue(b);
+  const read = document.getElementById("bxRead");
+  if(read) read.textContent = bxReadLabel();
+  const prev = document.getElementById("bxPrev"), next = document.getElementById("bxNext");
+  /* The edition’s last book goes nowhere. Revelation does not wrap round to
+     Genesis, here or in bibleStep(). */
+  if(prev) prev.disabled = bxIndex <= 0;
+  if(next) next.disabled = bxIndex >= books.length - 1;
+}
+
+/* True only when the selection is exactly where the reader left off. */
+function bxIsResume(){
+  const last = readBibleLast();
+  const b = bxBook();
+  return !!(last && b && last.c === b.c && last.ch === bxChapter);
+}
+function bxChapterLine(b){
+  if(bxIsResume()) return "Chapter " + bxChapter + " \u00b7 where you left off";
+  return b.ch === 1 ? "1 chapter" : "Chapter " + bxChapter + " of " + b.ch;
+}
+
+/* ---------- the opening ---------- */
+function bxMaybeOpen(){
+  const root = document.querySelector(".bx");
+  const book = document.getElementById("bxBook");
+  if(!root || !book) return;
+  root.classList.remove("is-leaving");
+  root.classList.remove("is-introducing");
+  if(!bxWantsOpening){
+    /* Already been opened this visit: show it open, with no animation owed. */
+    book.classList.add("is-open");
+    root.setAttribute("data-scene", "open");
+    bxScene = "open";
+    return;
+  }
+  bxWantsOpening = false;
+  /* Marks this paint as the introduction, which is what the title and the
+     actions hang their arrival on. */
+  if(!bxReduced()) root.classList.add("is-introducing");
+  if(bxReduced()){
+    book.classList.add("is-open");
+    root.setAttribute("data-scene", "open");
+    bxScene = "open";
+    return;
+  }
+  /* The beat before the cover swings is a transition-delay in the
+     stylesheet, not a timer here. renderBibleHome() runs again whenever the
+     reader closes and whenever an index arrives, so a timer started in it is
+     a timer started per repaint — thirty rounds of the stress contract left
+     thirty-one of them live. Nothing waits on a clock now, and a reader can
+     take hold of the book while it is still opening rather than after. */
+  book.classList.add("is-open");
+  root.setAttribute("data-scene", "open");
+  bxScene = "open";
+}
+
+/* ---------- moving between books ---------- */
+/* A turn is presentation. The index changes the moment the move is
+   committed, so a reader who taps Read mid-turn reads the book the title
+   says, not the one the leaf is still showing. */
+function bxGo(dir){
+  const books = bxBooks();
+  const to = bxIndex + dir;
+  if(to < 0 || to >= books.length) return;
+  bxIndex = to;
+  bxChapter = 1;
+  const root = document.querySelector(".bx");
+  if(bxReduced() || !root || bxScene === "closed"){ bxPaint(); return; }
+  bxTurnLeaf(dir);
+  root.classList.add("is-swapping");
+  bxClearTimer();
+  bxTimer = setTimeout(function(){
+    bxTimer = null;
+    bxPaint();
+    const r = document.querySelector(".bx");
+    if(r) r.classList.remove("is-swapping");
+  }, 170);
+}
+
+/* One leaf, driven directly. It is reset before every turn, so a reader
+   flicking quickly cannot leave it stranded mid-rotation. */
+function bxTurnLeaf(dir, fromProgress){
+  const leaf = document.getElementById("bxTurn");
+  if(!leaf) return;
+  const start = typeof fromProgress === "number" ? fromProgress : 0;
+  const z = "translateZ(14px) ";
+  leaf.style.transition = "none";
+  leaf.style.opacity = "1";
+  /* Forward: a leaf lifts from the right and lays over to the left.
+     Backward: one comes back the other way, so it starts already turned. */
+  const a0 = dir > 0 ? -174 * start : -174 * (1 - start);
+  leaf.style.transform = z + "rotateY(" + a0 + "deg)";
+  /* Force the start frame before the transition is attached, or the browser
+     coalesces both writes and nothing moves. */
+  void leaf.offsetWidth;
+  leaf.style.transition = "transform 520ms cubic-bezier(.42,.05,.32,1)";
+  leaf.style.transform = z + "rotateY(" + (dir > 0 ? -174 : 0) + "deg)";
+  bxLeafHide(520);
+}
+function bxLeafHide(ms){
+  if(bxLeafTimer) clearTimeout(bxLeafTimer);
+  bxLeafTimer = setTimeout(function(){
+    bxLeafTimer = null;
+    const leaf = document.getElementById("bxTurn");
+    if(leaf) leaf.style.opacity = "0";
+  }, ms);
+}
+
+/* ---------- the drag ---------- */
+/* Horizontal browsing has to coexist with the page scrolling vertically,
+   so the axis is decided once, on the first few pixels, and never revised
+   within one gesture. touch-action: pan-y on the field leaves the vertical
+   scroll to the browser. */
+let bxDrag = null;
+function bxBindField(){
+  const field = document.getElementById("bxField");
+  if(!field || field.dataset.bound) return;
+  field.dataset.bound = "1";
+  field.addEventListener("pointerdown", bxDown);
+  field.addEventListener("pointermove", bxMove);
+  field.addEventListener("pointerup", bxUp);
+  field.addEventListener("pointercancel", bxUp);
+}
+function bxDown(e){
+  if(bxScene !== "open" || bxReduced()) return;
+  if(e.pointerType === "mouse" && e.button !== 0) return;
+  bxDrag = { x: e.clientX, y: e.clientY, t: Date.now(), axis: null, id: e.pointerId };
+}
+function bxMove(e){
+  if(!bxDrag || e.pointerId !== bxDrag.id) return;
+  const dx = e.clientX - bxDrag.x, dy = e.clientY - bxDrag.y;
+  if(!bxDrag.axis){
+    if(Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    bxDrag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    if(bxDrag.axis === "x" && e.target.setPointerCapture){
+      try{ e.target.setPointerCapture(e.pointerId); }catch(err){}
+    }
+  }
+  if(bxDrag.axis !== "x") return;
+  const books = bxBooks();
+  const dir = dx < 0 ? 1 : -1;
+  /* At either end there is nothing to turn to, so the leaf does not move
+     and the reader feels the edge. */
+  if((dir > 0 && bxIndex >= books.length - 1) || (dir < 0 && bxIndex <= 0)) return;
+  const p = Math.min(1, Math.abs(dx) / 150);
+  const leaf = document.getElementById("bxTurn");
+  if(leaf){
+    leaf.style.transition = "none";
+    leaf.style.opacity = "1";
+    leaf.style.transform = "translateZ(14px) rotateY(" +
+      (dir > 0 ? -174 * p : -174 * (1 - p)) + "deg)";
+  }
+  bxDrag.p = p; bxDrag.dir = dir;
+}
+function bxUp(e){
+  if(!bxDrag || (e && e.pointerId !== bxDrag.id)) return;
+  const d = bxDrag; bxDrag = null;
+  if(d.axis !== "x" || !d.dir){ return; }
+  const dt = Math.max(1, Date.now() - d.t);
+  const fast = (d.p * 150) / dt > 0.45;
+  const leaf = document.getElementById("bxTurn");
+  if(d.p > 0.32 || fast){
+    const books = bxBooks();
+    const to = bxIndex + d.dir;
+    if(to < 0 || to >= books.length){ bxSnapBack(d); return; }
+    bxIndex = to; bxChapter = 1;
+    if(leaf){
+      leaf.style.transition = "transform 280ms cubic-bezier(.3,.1,.3,1)";
+      leaf.style.transform = "translateZ(14px) rotateY(" + (d.dir > 0 ? -174 : 0) + "deg)";
+      bxLeafHide(280);
+    }
+    bxPaint();
+  } else {
+    bxSnapBack(d);
+  }
+}
+/* A cancelled gesture returns the leaf to where it came from. The book is
+   unchanged, so nothing but the leaf has to be undone. */
+function bxSnapBack(d){
+  const leaf = document.getElementById("bxTurn");
+  if(!leaf) return;
+  leaf.style.transition = "transform 220ms cubic-bezier(.3,.1,.3,1)";
+  leaf.style.transform = "translateZ(14px) rotateY(" + (d.dir > 0 ? 0 : -174) + "deg)";
+  bxLeafHide(220);
+}
+
+/* ---------- choosing a chapter ---------- */
+/* The existing grid, on the existing overlay engine. A second chapter
+   picker would be a second place for Psalm 119 to be wrong. */
+function bxChooseChapter(){
+  const b = bxBook();
+  if(!b) return;
+  goToBibleBook(b.c);
+}
+
+/* ---------- reading ---------- */
+/* The one path out of the explorer that touches saved state, and it does
+   it by calling the function that always did. */
+function bxRead(){
+  const b = bxBook();
+  if(!b) return;
+  const chapter = Math.min(Math.max(1, bxChapter), b.ch);
+  const root = document.querySelector(".bx");
+  bxClearTimer();
+  if(!root || bxReduced()){ openBibleAt(b.c, chapter); return; }
+  /* The book comes forward and flattens; the reader arrives over it while
+     it is still moving, so the two read as one movement rather than a
+     disappearance followed by an appearance. */
+  root.classList.add("is-leaving");
+  bxScene = "entering";
+  bxTimer = setTimeout(function(){
+    bxTimer = null;
+    /* 240ms is long enough to leave in. A chapter must not open over a
+       screen the reader walked to while the book was still moving. */
+    if(currentTab !== "bible" || bxScene !== "entering") return;
+    openBibleAt(b.c, chapter);
+    bxScene = "reading";
+  }, 240);
+}
+
+/* ---------- the book list, kept ---------- */
+/* Direct navigation is not a fallback here, it is the fast path: a reader
+   who wants Revelation types nothing and swipes nothing. */
+function openBibleBooks(){
+  renderBibleBooks();
+  pushOverlayHistory("bibleBooksOverlay");
+  openOverlay("bibleBooksOverlay");
+}
+function closeBibleBooks(){ closeOverlay("bibleBooksOverlay"); releaseOverlayHistory(); }
+function renderBibleBooks(){
+  const host = document.getElementById("bibleBooksBody");
+  if(!host) return;
+  const ed = translation;
+  const groups = bibleGroups(ed);
+  if(!groups.length){
+    host.innerHTML = bibleIndexFailed[ed]
+      ? loadFailedHtml("the Bible", "The books of " + activeTranslation().title +
+          " have not been downloaded to this device yet. Connect to the internet and try again.",
+          "retryBibleIndex()")
+      : '<div class="field-hint">Loading\u2026</div>';
+    return;
+  }
+  let html = "";
   groups.forEach(function(g){
     html += '<div class="section-label">' + escapeHtml(g.label) + '</div>' +
       '<div class="book-list">' +
       g.books.map(function(b){
         return '<button class="book-row" lang="' + escapeAttr(activeTranslation().lang) + '" ' +
-          'onclick="goToBibleBook(\'' + escapeAttr(b.c) + '\')">' +
+          'onclick="bxShowBook(' + "'" + escapeAttr(b.c) + "'" + ')">' +
           escapeHtml(b.n) + '</button>';
-      }).join('') +
+      }).join("") +
       '</div>';
   });
   host.innerHTML = html;
 }
-
+/* Picking a book from the list puts the explorer on it and comes back to
+   it. It does not open a chapter: choosing where to look is not reading. */
+function bxShowBook(code){
+  const i = bxBooks().findIndex(function(b){ return b.c === code; });
+  if(i === -1) return;
+  bxIndex = i;
+  bxChapter = 1;
+  closeBibleBooks();
+  bxPaint();
+}
 function renderBibleChapters(){
   const host = document.getElementById('bibleChaptersBody');
   const title = document.getElementById('bibleChaptersTitle');
@@ -14649,6 +15423,7 @@ function refreshBibleForEdition(){
   loadBibleIndex(translation).then(function(){
     renderBibleHome();
     renderBibleChapters();
+    if(isOverlayOpen("bibleBooksOverlay")) renderBibleBooks();
     if(req !== bibleRequest || !isOverlayOpen('bibleReaderOverlay')) return;
     if(bibleBookCode && bibleHasBook(translation, bibleBookCode)){
       loadBibleBook(translation, bibleBookCode)

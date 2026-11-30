@@ -4787,8 +4787,14 @@ function testReaderQuality(){
     const i = style.indexOf('.sheet-scroll{');
     return style.slice(i, style.indexOf('}', i)).indexOf('-webkit-overflow-scrolling') === -1;
   })());
+  /* A hint, not geometry. translateZ(0) and translate3d(...,0) are the
+     layer-promotion hack this contract exists to keep out; translateZ with a
+     real distance is where a face of the Bible object sits in depth, and
+     forbidding that would forbid the object. */
   T('nothing in the reader asks to be composited by hand',
-    !/will-change/.test(style) && !/translateZ|translate3d/.test(style));
+    !/will-change/.test(style) &&
+    !/translateZ\(\s*0\s*\)/.test(style) &&
+    !/translate3d\(/.test(style));
 
   sub('one scroll container, and the chapter lives inside it');
   T('the chapter is painted into the scrolling element itself',
@@ -7267,8 +7273,13 @@ async function testInteractionQuality(){
     c.closeBibleReader(); c.__flush();
     c.openBibleAt('RUT', 2); c.__flush(); await tick();
     c.closeBibleReader(); c.__flush();
-    T('Continue reading names the chapter just read as soon as the reader closes',
-      d.getElementById('bibleBody').innerHTML.indexOf('Ruth 2') !== -1);
+    /* The explorer comes back to what was read, not to what was being
+       browsed when the reader was opened. */
+    T('the explorer names the chapter just read as soon as the reader closes',
+      d.getElementById('bibleBody').innerHTML.indexOf('Ruth') !== -1 &&
+      c.bxChapter === 2, 'chapter ' + c.bxChapter);
+    T('and offers it as a resume rather than as a fresh read',
+      d.getElementById('bibleBody').innerHTML.indexOf('Continue reading') !== -1);
 
     const pending = {};
     const realLoad = c.loadBibleBook;
@@ -7291,11 +7302,18 @@ async function testInteractionQuality(){
   {
     const { c, d } = boot();
     c.goToTab('bible');
-    T('the Bible home lists the books of the edition it is in', d.getElementById('bibleBody').innerHTML.indexOf("goToBibleBook('GEN')") !== -1);
+    T('the Bible tab shows a book of the edition it is in',
+      d.getElementById('bibleBody').innerHTML.indexOf('Genesis') !== -1);
+    /* And every book of it is still one tap away, on its own page. */
+    c.openBibleBooks();
+    T('and every book of that edition is reachable directly',
+      d.getElementById('bibleBooksBody').innerHTML.indexOf("bxShowBook('REV')") !== -1);
+    c.closeBibleBooks();
     c.setTranslation('engbsb');                        // never fetched, and nothing will answer
     await tick(); await tick();
     const home = d.getElementById('bibleBody').innerHTML;
-    T('after changing edition it stops listing the previous edition’s books', home.indexOf("goToBibleBook('GEN')") === -1);
+    T('after changing edition it stops showing the previous edition’s books',
+      home.indexOf('Genesis') === -1, home.slice(0, 70));
     T('and says the books could not load, instead of "Loading" for ever',
       /Could not load|Not available offline/.test(home) && home.indexOf('Loading the books') === -1);
     T('with a way to try again', home.indexOf('retryBibleIndex()') !== -1);
@@ -9289,10 +9307,255 @@ function testScreenSystem(){
     /padding-bottom: calc\(var\(--tabbar-h\)/.test(style));
 }
 
+/* =========================================================
+   CONTRACT 58 — THE BIBLE IS AN OBJECT, AND BROWSING IS NOT READING
+   ---------------------------------------------------------
+   The tab is an explorer now: one book a reader turns through rather than
+   a directory of eighty-one names. The danger in that is not the artwork.
+   It is that moving THROUGH Scripture starts to look like moving through
+   it — that a swipe past Leviticus tells this app you read Leviticus. Most
+   of what follows defends the line between the two.
+   ========================================================= */
+function testBibleObject(){
+  section('CONTRACT 58 — the Bible is an object, and browsing is not reading');
+  const fsx = require('fs'), pathx = require('path');
+  const src = H.readApp();
+  const style = (src.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
+  const js = H.mainScript(src);
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  const dir = pathx.join(H.ROOT, 'data', 'bible');
+  const lock = JSON.parse(fsx.readFileSync(pathx.join(H.ROOT, 'data', 'bible.lock.json'), 'utf8'));
+  const readJson = (ed, name) => JSON.parse(fsx.readFileSync(pathx.join(dir, ed, name), 'utf8'));
+  /* No fetch exists here, and stubbing one would test the stub. */
+  const stock = ctx => {
+    Object.keys(lock.editions).forEach(ed => { ctx.bibleCache.index[ed] = readJson(ed, 'index.json'); });
+    return ctx;
+  };
+  const book = (ctx, ed, code) => { ctx.bibleCache.books[ed + '/' + code] = readJson(ed, code + '.json'); };
+
+  const app = H.loadApp({ sharedStorage: new Map() });
+  const c = stock(app.ctx);
+  const d = c.document;
+
+  return (async function(){
+  c.goToTab('bible');
+  await tick(); await tick(); await tick();
+  const books = c.bibleBooks(c.translation);
+  T('the explorer has an edition to explore', books.length > 60, books.length + ' books');
+
+  sub('browsing is not reading');
+  /* The whole of the risk in this feature. Nine books forward, two back, a
+     jump to the far end and a chapter grid opened and closed — none of it
+     is a reading, and none of it may leave a trace that says otherwise. */
+  const before = JSON.stringify(c.readBibleLast());
+  const readsBefore = c.bibleRead.length;
+  for(let i = 0; i < 9; i++) c.bxGo(1);
+  c.bxGo(-1); c.bxGo(-1);
+  c.bxShowBook('REV');
+  c.bxChooseChapter(); c.closeBibleChapters();
+  T('turning through books writes no reading position',
+    JSON.stringify(c.readBibleLast()) === before, before + ' -> ' + JSON.stringify(c.readBibleLast()));
+  T('and marks no chapter read', c.bibleRead.length === readsBefore,
+    readsBefore + ' -> ' + c.bibleRead.length);
+  T('and the explorer really did move', c.bxIndex === books.length - 1,
+    'index ' + c.bxIndex + ' of ' + books.length);
+
+  sub('the last book goes nowhere');
+  /* Revelation does not wrap round to Genesis — the same rule bibleStep()
+     has always kept for chapters, now for the explorer. */
+  const atEnd = c.bxIndex;
+  c.bxGo(1); c.bxGo(1);
+  T('the end of the edition is the end', c.bxIndex === atEnd, String(c.bxIndex));
+  c.bxShowBook(books[0].c);
+  const atStart = c.bxIndex;
+  c.bxGo(-1);
+  T('and so is the beginning', c.bxIndex === atStart && atStart === 0, String(c.bxIndex));
+
+  sub('what exists comes from the edition, never from a table in here');
+  /* WEB Classic ships 81 books and the Berean 66. A hardcoded 66 would be
+     wrong in both directions, and a hardcoded chapter count would be wrong
+     the first time a publisher numbered a psalm differently. */
+  /* APP_CONFIG's own description says the Bible starts at Genesis, and
+     CONTRACT 46 requires it to — so this looks at the explorer's own code,
+     which is where a convenient hardcoded list would actually appear. */
+  /* Comments stripped: the prose above bxPaint() names Revelation and
+     Genesis to explain why the explorer stops at them, which is the
+     opposite of hardcoding them. */
+  const bxCode = stripComments(
+    js.slice(js.indexOf('function bxReduced()'), js.indexOf('function bxShowBook(')));
+  T('the explorer asks the edition for its books rather than holding a list',
+    /function bxBooks\(\)\{ return bibleBooks\(translation\); \}/.test(js));
+  T('and names no book of its own',
+    ['Genesis', 'Exodus', 'Psalms', 'Matthew', 'Revelation', 'Deuteronomy']
+      .every(function(n){ return bxCode.indexOf(n) === -1; }));
+  /* Every chapter count it shows is the one the edition published for that
+     book, read off the same record the reader and bibleStep() use. */
+  T('and every chapter count it shows comes off the edition’s own record',
+    /b\.ch/.test(bxCode) && !/chapters\s*[:=]\s*\{/.test(bxCode));
+  const psalms = books.filter(function(b){ return b.c === 'PSA'; })[0];
+  c.bxShowBook('PSA');
+  T('so Psalms offers the number of chapters the publisher gave it',
+    !!psalms && c.bxChapterValue(psalms) === '1 of ' + psalms.ch,
+    psalms ? c.bxChapterValue(psalms) : 'no PSA');
+  /* Every book the edition ships is reachable without turning to it. */
+  c.openBibleBooks();
+  const listed = d.getElementById('bibleBooksBody').innerHTML;
+  const missing = books.filter(function(b){ return listed.indexOf("bxShowBook('" + b.c + "')") === -1; });
+  T('every book of the edition is one tap away', missing.length === 0,
+    missing.slice(0, 3).map(function(b){ return b.c; }).join(','));
+  c.closeBibleBooks();
+
+  sub('the explorer opens where the reader actually left off');
+  {
+    const fresh = H.loadApp({ sharedStorage: new Map() });
+    const f = stock(fresh.ctx);
+    book(f, f.translation, 'RUT');
+    f.goToTab('bible');
+    await tick(); await tick(); await tick();
+    /* No history is a new reader, not a corrupted one: the first book of
+       the edition, chapter one, and never an invented position. */
+    T('with no history it opens at the edition\u2019s first book',
+      f.bxIndex === 0 && f.bxChapter === 1 && f.readBibleLast() === null,
+      f.bxIndex + '/' + f.bxChapter);
+    f.openBibleAt('RUT', 3); f.__flush(); await tick();
+    f.closeBibleReader(); f.__flush(); await tick();
+    T('after reading, it is on what was read', (function(){
+      const b = f.bibleBooks(f.translation)[f.bxIndex];
+      return b && b.c === 'RUT' && f.bxChapter === 3;
+    })(), String(f.bxIndex) + '/' + f.bxChapter);
+    T('and offers it as a resume', f.bxIsResume());
+    /* The behaviour above is also true in this harness for a second reason:
+       its DOM does not parse assigned markup back into nodes, so every
+       render here is a full rebuild and resyncs whether it was asked to or
+       not. In a browser only the asked-for ones do, which is why the ASK is
+       asserted separately. */
+    T('closing the reader is what asks the explorer to move',
+      /function closeBibleReader\(\)[\s\S]{0,900}bxWantsResync = true;/.test(js));
+    T('and entering the tab asks too',
+      /function enterBible\(\)[\s\S]{0,400}bxWantsResync = true;/.test(js));
+
+    /* Editions number differently — rule 51. A chapter remembered in one
+       edition can be past the end of the same book in another, and the
+       explorer must land on a chapter that exists rather than offering to
+       read one that does not. */
+    const rut = f.bibleBooks(f.translation).filter(function(b){ return b.c === 'RUT'; })[0];
+    f.rememberBibleLast('RUT', rut.ch + 40);
+    f.bxWantsResync = true;
+    f.renderBibleHome();
+    T('a chapter past the end of this edition’s book is clamped to one it has',
+      f.bxChapter === rut.ch, f.bxChapter + ' of ' + rut.ch);
+  }
+
+  sub('a book the edition no longer ships does not strand the explorer');
+  {
+    /* Editions differ. A position remembered in one of them can name a book
+       the next one does not contain, and the explorer must not open on an
+       index that is not there. */
+    const store = new Map();
+    const one = H.loadApp({ sharedStorage: store });
+    /* A position written by an edition that shipped this book, read back in
+       one that does not. No edition ships ZZZ, so this is that case for all
+       of them at once. */
+    one.ctx.rememberBibleLast('ZZZ', 2);
+    const two = H.loadApp({ sharedStorage: store });
+    const t = stock(two.ctx);
+    t.goToTab('bible');
+    await tick(); await tick(); await tick();
+    const list = t.bibleBooks(t.translation);
+    T('a remembered book this edition does not ship falls back to its first',
+      t.bxIndex === 0 && t.bxChapter === 1, t.bxIndex + '/' + t.bxChapter);
+    T('and the position itself is left alone, for the edition that can show it',
+      (t.readBibleLast() || {}).c === 'ZZZ');
+    t.bxIndex = 9999;
+    t.bxWantsResync = true;
+    t.renderBibleHome();
+    T('and an index past the end of the edition is resolved, not painted',
+      t.bxIndex < list.length, String(t.bxIndex));
+  }
+
+  sub('reading is still the one path that persists');
+  /* bxRead() does not write anything itself. It calls the function that
+     always did, so there is exactly one place where a reading begins. */
+  T('the explorer reaches reading through openBibleAt',
+    /function bxRead\(\)[\s\S]{0,900}openBibleAt\(/.test(js));
+  T('and writes no position of its own',
+    !/function bxRead\(\)[\s\S]{0,900}rememberBibleLast\(/.test(js) &&
+    !/function bxGo\([\s\S]{0,600}rememberBibleLast\(/.test(js));
+  T('nor does turning a page begin a read session',
+    !/function bxGo\([\s\S]{0,600}beginReadSession\(/.test(js));
+
+  sub('the object is scenery, and the controls are real');
+  const home = d.getElementById('bibleBody').innerHTML;
+  T('the artwork is hidden from assistive technology',
+    /<div class="ncb-stage" aria-hidden="true">/.test(home));
+  T('and takes no taps of its own',
+    /\.ncb-stage\{[^}]*pointer-events: none/.test(style));
+  /* Everything a swipe does, a button does. */
+  T('previous and next are buttons with names',
+    /id="bxPrev"[^>]*aria-label="Previous book"/.test(home) &&
+    /id="bxNext"[^>]*aria-label="Next book"/.test(home));
+  T('a chapter is chosen on the grid that already existed, not a second one',
+    /function bxChooseChapter\(\)[\s\S]{0,260}goToBibleBook\(/.test(js));
+
+  sub('the artwork costs nothing to have');
+  /* No asset means nothing to fetch, which means it works offline for the
+     same reason the rest of this app does: there is nothing to go and get. */
+  const ncb = style.slice(style.indexOf('.ncb-stage{'), style.indexOf('.bible-jump{'));
+  T('the Bible is drawn, not downloaded', ncb.indexOf('url(') === -1);
+  /* Finite animations are the point; a loop is what costs a device its
+     battery while nobody is looking at it. */
+  T('and nothing about it runs for ever', ncb.indexOf('infinite') === -1);
+  /* An opening started from a render is an opening started on every repaint,
+     and renderBibleHome() runs again whenever the reader closes. */
+  T('no timer opens the book', (function(){
+    const i = js.indexOf('function bxMaybeOpen()');
+    return i !== -1 && js.slice(i, js.indexOf('\nfunction ', i + 10)).indexOf('setTimeout') === -1;
+  })());
+
+  sub('nothing the explorer started outlives the screen it started on');
+  /* The morph holds the reader back for 240ms so the two movements read as
+     one. A reader who walks to another tab inside that window must not have
+     a chapter dropped over wherever they went. */
+  T('leaving the tab stops everything in flight',
+    /function goToTab\(tab\)\{[\s\S]{0,200}bxLeave\(\)/.test(js) &&
+    /function bxLeave\(\)[\s\S]{0,400}clearTimeout/.test(js));
+  T('and the morph checks it is still wanted before it opens anything',
+    /currentTab !== "bible" || bxScene !== "entering"/.test(js));
+  c.goToTab('bible'); c.bxRead(); c.goToTab('today');
+  T('so walking away mid-morph leaves no reader open',
+    !c.isOverlayOpen('bibleReaderOverlay'));
+  c.goToTab('bible');
+
+  sub('reduced motion is a different screen, not a faster one');
+  T('the explorer asks before it animates',
+    /function bxReduced\(\)[\s\S]{0,200}prefers-reduced-motion/.test(js));
+  ['bxMaybeOpen', 'bxGo', 'bxRead'].forEach(function(fn){
+    const i = js.indexOf('function ' + fn + '(');
+    const body = js.slice(i, js.indexOf('\nfunction ', i + 10));
+    T(fn + ' has a path that does not animate', body.indexOf('bxReduced()') !== -1);
+  });
+  T('and the stylesheet stops the object mid-build rather than leaving it there',
+    /@media \(prefers-reduced-motion: reduce\)\{[^}]*\.ncb[^}]*transition: none/.test(style.replace(/\s+/g, ' ')));
+
+  sub('the reader underneath is untouched');
+  /* The explorer is a way IN to the reader. Scripture is still rendered by
+     the same trusted path, as text, not as part of the artwork. */
+  T('Scripture is never drawn into the object',
+    ncb.indexOf('SCRIPTURE') === -1 && !/content:\s*"[A-Za-z]{4}/.test(ncb));
+  book(c, c.translation, 'JHN');
+  c.openBibleAt('JHN', 1);
+  c.__flush(); await tick();
+  T('and the reader still paints real verses',
+    d.getElementById('bibleReaderBody').innerHTML.indexOf('bible-text') !== -1);
+  c.closeBibleReader();
+  })();
+}
+
 module.exports = {
   T, section, sub, results, reset, testPortability, testHelpMe, testColdSaved, testDeviceMove, testHelpProduct,
   testHomeArt,
   testScreenSystem,
+  testBibleObject,
   testCrisisActions,
   testBoot, testConfig, testStorage, testCollision, testMigration,
   testNavigation, testOverlays, testToast, testConfirmation, testForms,

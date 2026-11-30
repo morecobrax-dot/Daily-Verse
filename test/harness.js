@@ -353,6 +353,8 @@ const BRIDGE = [
   'SCRIPTURE', 'SCRIPTURE_SOURCE', 'REFLECTIONS', 'THEMES', 'FOCUS_CHOICES',
   'HOME_MARK',
   '_arrivedFor',
+  'bxIndex', 'bxChapter', 'bxScene', 'bxWantsOpening', 'bxWantsResync', 'bxEditionBuilt', 'bxDrag',
+  'bxTimer', 'bxLeafTimer',
   'TRANSLATIONS', 'TRANSLATION_TEXT', 'translation', 'DEFAULT_TRANSLATION',
   'STUDIES', 'STUDIES_VERSION', 'studyProgress', 'studyNotes', 'checkAnswers',
   'DEVOTIONS', 'DEVOTIONS_VERSION', 'devotionProgress',
