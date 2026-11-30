@@ -9696,6 +9696,22 @@ function testBoundBook(){
   T('it is shorter than a fifth of the cover', !!rib && Number(rib[1]) <= 0.18,
     rib ? rib[1] : 'no height');
 
+  sub('the object only animates what the compositor can carry');
+  /* A transition on width, height, top or left is a layout and a repaint
+     on every frame of the signature animation. The ground shadow used to
+     spread by width, and it is a blurred element — the frame timings on a
+     desktop GPU never showed it, which is why this is a rule and not a
+     measurement. */
+  /* Normalised first: a transition list wrapped onto a second line puts a
+     newline between the comma and the property, and an unnormalised test
+     for one reads clean while the property is right there. */
+  var animated = (art.match(/transition:[^;}]+/g) || []).join(' ; ').replace(/\s+/g, ' ');
+  ['width', 'height', 'top', 'left', 'right', 'bottom', 'margin', 'padding',
+   'filter', 'box-shadow', 'background'].forEach(function(prop){
+    T('nothing in the object transitions ' + prop,
+      !new RegExp('(^|[,:] *)' + prop + ' ').test(animated));
+  });
+
   sub('the morph asks for the chapter before it opens it');
   /* The book is in the air for 210ms either way. Spending it fetching is
      the difference between arriving on the text and arriving on "loading". */

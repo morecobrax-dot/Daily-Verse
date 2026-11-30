@@ -1486,15 +1486,18 @@ blockquote.verse-text{
 .ncb-shadow{
   position: absolute; left: 50%; top: 50%;
   width: calc(var(--w) * 1.08); height: calc(var(--w) * 0.17);
-  transform: translate(-50%,-50%) translateY(calc(var(--h) * 0.52));
+  transform: translate(-50%,-50%) translateY(calc(var(--h) * 0.52)) scaleX(1);
   background: radial-gradient(50% 50% at 50% 50%, rgba(0,0,0,.78), rgba(0,0,0,0) 72%);
   filter: blur(9px);
-  transition: transform var(--ncb-dur, 640ms) cubic-bezier(.22,.72,.18,1),
-              width var(--ncb-dur, 640ms) ease;
+  /* It spreads by scaleX, never by width. Width is a layout and a repaint
+     of a blurred element on every frame of the opening; a scale is the
+     compositor moving something it has already drawn. The frame timings
+     did not catch this on a desktop GPU, which is exactly why it is worth
+     fixing by inspection rather than by measurement. */
+  transition: transform var(--ncb-dur, 640ms) cubic-bezier(.22,.72,.18,1);
 }
 .bx[data-scene="open"] .ncb-shadow, .bx[data-scene="turning"] .ncb-shadow{
-  width: calc(var(--w) * 1.5);
-  transform: translate(-50%,-50%) translateY(calc(var(--h) * 0.42));
+  transform: translate(-50%,-50%) translateY(calc(var(--h) * 0.42)) scaleX(1.39);
 }
 
 /* ---------------------------------------------------------
