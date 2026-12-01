@@ -87,5 +87,10 @@ separate piece of work, gated on decisions that are still open — see
 - [x] `npm run verify` green
 - [x] Scripture and Bible hashes unchanged
 - [x] `APP_UPDATES` written and `npm run config:sync` run (rule 25)
-- [ ] the urgent-help check on a physical iPhone
+- [x] the urgent-help check on a physical iPhone — run by the owner on a
+      physical device on 2026-11-30 and confirmed correct for all four
+      actions: *Text 988* and the Spanish *AYUDA* link open Messages
+      addressed to 988 rather than the dialler, *Call 988* opens the phone,
+      and *Chat* opens the 988 Lifeline site. Every handoff was cancelled;
+      no crisis service was contacted.
 - [ ] production checked after the push, not assumed from it
