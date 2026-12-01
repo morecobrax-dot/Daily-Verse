@@ -105,17 +105,30 @@
      page is recognisably this app and not a white rectangle with a verse in
      it. Two values because dark needs light applied and light needs it taken
      away. */
-  /* The Bible object's own material. Dark brown leather and warm paper read
-     the same in both themes, because a Bible is not a surface of the app:
-     it is a thing sitting on one. Only the shadow under it changes, and the
+  /* The Bible object's own material. Brown leather and warm paper read the
+     same in both themes, because a Bible is not a surface of the app: it is
+     a thing sitting on one. Only the shadow under it changes, and the
      shadow is painted, not a token. */
-  --ncb-leather-1: #5c422c; --ncb-leather-2: #3f2a1a; --ncb-leather-3: #241810;
-  --ncb-leather-edge: rgba(255, 223, 190, 0.1);
-  --ncb-liner-1: #3a2719; --ncb-liner-2: #251912;
-  --ncb-gold-1: #f7dfab; --ncb-gold-2: #cf9f44; --ncb-gold-3: #7d5a1c;
-  --ncb-paper-1: #f6efdd; --ncb-paper-2: #e8dcc2; --ncb-paper-3: #cbb892;
-  --ncb-paper-4: #a99470;
-  --ncb-ribbon-1: #8e2f3a; --ncb-ribbon-2: #5c1c25;
+  /* v1.15.1 lifted and warmed every one of these. The old leather bottomed
+     out at #241810, four points off the dark background — the book's own
+     silhouette dissolved into the screen at the corners and what was left
+     was a gold cross floating in the dark. A stylised object has to read as
+     an OBJECT first, which means its own edges have to be findable. */
+  --ncb-leather-0: #96694a;               /* the lit roll of a bevelled edge */
+  --ncb-leather-1: #6f4c33; --ncb-leather-2: #503623; --ncb-leather-3: #322115;
+  --ncb-leather-edge: rgba(255, 228, 199, 0.15);
+  --ncb-liner-1: #4a331f; --ncb-liner-2: #2f2014;
+  --ncb-gold-1: #ffeab4; --ncb-gold-2: #e4b24c; --ncb-gold-3: #8d6523;
+  --ncb-paper-1: #fcf5e5; --ncb-paper-2: #f0e4cb; --ncb-paper-3: #d8c69f;
+  --ncb-paper-4: #b7a27d;
+  --ncb-ribbon-1: #a93d47; --ncb-ribbon-2: #70242e;
+  /* The ground under it IS a token, and it is the one part of the object
+     the theme touches: a hole burnt in a pale page is not a shadow, and
+     the book has to look like it is resting on the screen it is on. Two,
+     because the shadow is a tight contact where the book meets the ground
+     and a wide soft one around it — one blurred ellipse is a smudge. */
+  --ncb-ground-1: rgba(0,0,0,0.72);
+  --ncb-ground-2: rgba(18,9,2,0.52);
 
   --mark-ink: rgba(244,238,231,0.026);
   --mark-light: rgba(255,170,100,0.055);
@@ -357,6 +370,13 @@ html.appearance-switching *::after{
                   rgba(255,145,71,0) 100%);
   /* Scripture keeps its own paper, a shade warmer than a plain card. */
   --surface-scripture: #FFFCF7;
+
+  /* The Bible object keeps its own leather and paper in both themes — it
+     is a thing on the screen, not a surface of it. Its SHADOW cannot: a
+     black ellipse on a pale page is a hole, and the book stops resting on
+     anything. Warmer, shorter, and the same shape. */
+  --ncb-ground-1: rgba(74,48,24,0.42);
+  --ncb-ground-2: rgba(96,66,38,0.26);
 }
 
 /* The reader's one type preference. It moves the two reading roles and
@@ -1150,40 +1170,51 @@ blockquote.verse-text{
   perspective: 1500px; perspective-origin: 50% 46%;
   display: flex; align-items: center; justify-content: center;
   /* The object is decoration over a navigation control: it never takes a
-     tap of its own, and it is not in the accessibility tree. */
+     tap of its own, and it is not in the accessibility tree. The control
+     that DOES take the tap is .bx-opener, a real button laid over the
+     field — see the explorer below. */
   pointer-events: none;
-  /* Declared here, not on .ncb, so the ground shadow — which is a sibling
-     of the book and not part of its 3D tree — is sized by the same numbers
-     rather than by a second set that can drift out of step. */
-  /* 58vw on a phone; the cap is what a tablet gets, and it is set
-     against the reading column rather than the glass. */
-  --w: min(58vw, 340px);
-  --h: calc(var(--w) * 1.4);
-  --d: calc(var(--w) * 0.19);
-  --half: calc(var(--d) / 2);
-  --sq: calc(var(--w) * 0.03);            /* the square: cover over pages */
-  --bd: calc(var(--w) * 0.016);           /* the board itself */
-  --bz: calc(var(--half) - var(--bd));    /* the text block's own front face */
-  --bw: calc(var(--w) - var(--sq));       /* ... and its width */
-  --ph: calc(var(--h) - var(--sq) * 2);   /* ... and the height of a page */
-  /* The plane the open spread rests on. A book open in the middle has
-     half its block under each page, so both page surfaces come to rest on
-     the MID-PLANE of the closed volume — which is zero. Anything in front
-     of that lifts the paper above the boards and the covers stop
-     overhanging the pages, which is the whole of what makes a bound book
-     look bound. */
-  --pz: 0px;
+  /* The press. It is on the stage rather than on .ncb because a press is
+     the whole object giving under a finger, shadow and all, and because
+     .ncb is already carrying the pose: a second transform there would have
+     to be written into every pose it can be in. */
+  transition: transform 150ms cubic-bezier(.3,.7,.3,1);
+  /* Every number this object is built from — the cover, the thickness, the
+     square, the corner roll, the plane the spread rests on and the shape
+     of a leaf — is declared one level up, on .bx-field. The book is not
+     the only thing that has to be exactly that size: the button a reader
+     presses to open it has to be as well. See the explorer below. */
 }
 .ncb{
   position: relative; width: var(--w); height: var(--h);
   transform-style: preserve-3d;
-  transition: transform var(--ncb-dur, 640ms) cubic-bezier(.22,.72,.18,1);
-  transform: rotateX(8deg) rotateY(-26deg);
+  transition: transform var(--ncb-dur, 620ms) cubic-bezier(.22,.72,.18,1);
+  transform: rotateX(9deg) rotateY(-23deg) scale(1.05) translate(0px, calc(var(--h) * -0.03));
 }
 /* Open: a spread is two covers wide, so the book slides right by half a
-   cover to put the spine on the centre line, and settles lower and flatter. */
+   cover to put the spine on the centre line, and settles lower and
+   flatter. It also travels DOWN by a real distance rather than the six
+   pixels it used to: the title arrives in the space the book leaves, and
+   six pixels does not leave any. */
 .ncb.is-open{
-  transform: rotateX(30deg) rotateY(0deg) scale(.74) translate(calc(var(--w) / 2), 6px);
+  transform: rotateX(31deg) rotateY(0deg) scale(.7)
+             translate(calc(var(--w) / 2), calc(var(--h) * 0.055));
+}
+/* The press: immediate, subtle, and the whole object including its own
+   shadow. It is :active on the button rather than a class some handler
+   remembers to take off again, which is why it cannot stick — a pressed
+   state held by JavaScript survives a pointer the page never hears go up,
+   and this one is released by the browser. It also comes free on a
+   keyboard, where Space and Enter are a press like any other.
+
+   The sibling combinator is the reason the button is written BEFORE the
+   stage in the markup even though it is painted over it: ~ only reaches
+   forwards. */
+.bx-opener:active ~ .ncb-stage{ transform: scale(.971); }
+@media (prefers-reduced-motion: reduce){
+  /* No transition is left to carry it, so this would be a jump to a
+     smaller book and a jump back. That screen gets no press. */
+  .bx-opener:active ~ .ncb-stage{ transform: none; }
 }
 
 /* ---- material ------------------------------------------------------
@@ -1194,7 +1225,8 @@ blockquote.verse-text{
    angles are deliberately not 45 apart. */
 .ncb-leather{
   background:
-    radial-gradient(125% 100% at 22% 10%, rgba(255,240,222,.17), rgba(255,240,222,0) 58%),
+    radial-gradient(118% 96% at 20% 6%, rgba(255,242,226,.3), rgba(255,242,226,.08) 42%,
+      rgba(255,242,226,0) 66%),
     repeating-radial-gradient(circle at 28% 18%, rgba(255,236,212,.009) 0 1px,
       rgba(0,0,0,.012) 1px 2.3px),
     repeating-radial-gradient(circle at 76% 71%, rgba(255,236,212,.008) 0 1.3px,
@@ -1210,11 +1242,11 @@ blockquote.verse-text{
 .ncb-front{
   transform-origin: left center;
   transform: rotateY(0deg) translateZ(calc(var(--half) - var(--bd) * 0.5));
-  transition: transform var(--ncb-cover-dur, 620ms) cubic-bezier(.34,.62,.2,1);
+  transition: transform var(--ncb-cover-dur, 540ms) cubic-bezier(.34,.62,.2,1);
   z-index: 4;
 }
 /* The cover waits a beat before it swings, so the object is seen as an
-   object before it becomes a screen. A delay, not a timer: see bxMaybeOpen().
+   object before it becomes a screen. A delay, not a timer: see bxOpenBook().
    The turn is written rotateY() then translateZ(), which pushes the board
    out to the front of the volume FIRST and then swings it about the spine
    itself: at 180 degrees it comes to rest exactly level with the back
@@ -1225,110 +1257,127 @@ blockquote.verse-text{
    right. Nothing is co-planar at 180, so there is nothing to z-fight. */
 .ncb.is-open .ncb-front{
   transform: rotateY(-180deg) translateZ(calc(var(--half) - var(--bd) * 0.5));
-  transition-delay: 90ms;
+  transition-delay: 70ms;
 }
 .ncb-backc{ transform: translateZ(calc((var(--half) - var(--bd) * 0.5) * -1)); }
 
 .ncb-out, .ncb-in{
   position: absolute; inset: 0; backface-visibility: hidden;
-  border-radius: 3px 12px 12px 3px;
+  border-radius: var(--cr-s) var(--cr) var(--cr) var(--cr-s);
 }
 .ncb-out{
   transform: translateZ(calc(var(--bd) * 0.5));
+  /* The hairline at the very edge is the lit roll of the leather turning
+     over the board, and it is what a rounded corner needs in order to look
+     rounded rather than cut. */
   box-shadow: inset 0 0 0 1px var(--ncb-leather-edge),
-              inset 0 3px 8px rgba(255,228,198,.07),
-              inset -10px -16px 34px rgba(0,0,0,.5);
+              inset 0 4px 12px rgba(255,232,206,.13),
+              inset -14px -20px 44px rgba(0,0,0,.5);
 }
 /* A blind-stamped rule just inside the edge, the way a bound cover is
-   finished. It is the one piece of ornament on the object. */
+   finished. It is the one piece of ornament on the object. It follows the
+   corner, so its radius is the board's less the inset it sits at. */
 .ncb-out::after{
-  content: ''; position: absolute; inset: 5.5%; border-radius: 7px;
-  border: 1px solid rgba(0,0,0,.22);
-  box-shadow: inset 0 0 0 1px rgba(255,232,206,.045);
+  content: ''; position: absolute; inset: 6%;
+  border-radius: calc(var(--cr) * 0.72);
+  border: 1px solid rgba(0,0,0,.2);
+  box-shadow: inset 0 0 0 1px rgba(255,232,206,.05);
   pointer-events: none;
 }
 /* Mirrored, so its rounded corners land on the fore-edge once it is turned. */
 .ncb-in{
   transform: translateZ(calc(var(--bd) * -0.5)) rotateY(180deg);
   transform-style: preserve-3d;
-  border-radius: 12px 3px 3px 12px;
+  border-radius: var(--cr) var(--cr-s) var(--cr-s) var(--cr);
   background:
-    radial-gradient(120% 100% at 72% 20%, rgba(255,238,218,.07), rgba(0,0,0,0) 62%),
+    radial-gradient(120% 100% at 72% 20%, rgba(255,238,218,.08), rgba(0,0,0,0) 62%),
     linear-gradient(200deg, var(--ncb-liner-1), var(--ncb-liner-2));
-  box-shadow: inset 0 0 0 1px rgba(255,223,190,.055), inset 12px 0 30px rgba(0,0,0,.4);
+  box-shadow: inset 0 0 0 1px rgba(255,223,190,.06), inset 12px 0 30px rgba(0,0,0,.38);
 }
-/* The three edges of the board. Inset from the corners so they do not poke
-   out through the rounding, and lit for one light: the head catches it,
-   the fore-edge is side-on to it, the tail is in shade. */
-.ncb-bedge{ position: absolute; backface-visibility: hidden; }
+/* The three edges of the board. Inset from the corners BY THE CORNER
+   RADIUS — a fixed 10px was right at one width and poked out through the
+   rounding at every other — and shaded as a roll rather than a flat band:
+   the lit lip, the body, the turn into shade. That roll is most of what
+   separates a bevelled edge from a cut one. */
+.ncb-bedge{ position: absolute; backface-visibility: hidden; border-radius: 1.5px; }
 .ncb-bfore{
-  left: var(--w); top: 10px; width: var(--bd); height: calc(var(--h) - 20px);
+  left: var(--w); top: var(--cr); width: var(--bd); height: calc(var(--h) - var(--cr) * 2);
   transform-origin: left center;
   transform: translateZ(calc(var(--bd) * 0.5)) rotateY(90deg);
-  background: linear-gradient(180deg, var(--ncb-leather-2), var(--ncb-leather-3));
+  background: linear-gradient(180deg, var(--ncb-leather-0), var(--ncb-leather-1) 26%,
+    var(--ncb-leather-2) 68%, var(--ncb-leather-3));
 }
 .ncb-bhead{
-  left: 10px; top: 0; width: calc(var(--w) - 20px); height: var(--bd);
+  left: var(--cr); top: 0; width: calc(var(--w) - var(--cr) * 2); height: var(--bd);
   transform-origin: center top;
   transform: translateZ(calc(var(--bd) * -0.5)) rotateX(90deg);
-  background: linear-gradient(90deg, var(--ncb-leather-1), var(--ncb-leather-2));
+  background: linear-gradient(90deg, var(--ncb-leather-0), var(--ncb-leather-1) 40%,
+    var(--ncb-leather-2));
 }
 .ncb-btail{
-  left: 10px; top: var(--h); width: calc(var(--w) - 20px); height: var(--bd);
+  left: var(--cr); top: var(--h); width: calc(var(--w) - var(--cr) * 2); height: var(--bd);
   transform-origin: center top;
   transform: translateZ(calc(var(--bd) * 0.5)) rotateX(-90deg);
-  background: linear-gradient(90deg, var(--ncb-leather-3), #000);
+  background: linear-gradient(90deg, var(--ncb-leather-2), var(--ncb-leather-3) 60%, #251810);
 }
 
 /* ---- the spine ----------------------------------------------------
    One plane, shaded as a cylinder rather than faceted: at this size the
-   gradient carries the roll and three facets would only cost nodes. */
+   gradient carries the roll and three facets would only cost nodes. Five
+   stops rather than three, because a rounder spine is a rounder book and
+   the roll is the only thing saying how thick it is. */
 .ncb-spine{
   position: absolute; left: 0; top: 0; width: var(--d); height: var(--h);
   transform-origin: left center;
   transform: translateZ(calc(var(--half) * -1)) rotateY(-90deg);
-  border-radius: 3px 1px 1px 3px;
+  border-radius: var(--cr-s) 1px 1px var(--cr-s);
   background:
-    radial-gradient(90% 60% at 50% 12%, rgba(255,238,218,.12), rgba(0,0,0,0) 64%),
-    linear-gradient(90deg, var(--ncb-leather-3) 0%, var(--ncb-leather-2) 18%,
-      var(--ncb-leather-1) 52%, var(--ncb-leather-2) 82%, var(--ncb-leather-3) 100%);
+    radial-gradient(90% 55% at 50% 10%, rgba(255,240,222,.14), rgba(0,0,0,0) 64%),
+    linear-gradient(90deg, var(--ncb-leather-3) 0%, var(--ncb-leather-2) 12%,
+      var(--ncb-leather-1) 34%, var(--ncb-leather-0) 52%, var(--ncb-leather-1) 70%,
+      var(--ncb-leather-2) 88%, var(--ncb-leather-3) 100%);
   box-shadow: inset 0 0 0 1px var(--ncb-leather-edge);
 }
 /* Two raised bands, the way a bound spine is stitched. */
 .ncb-spine::before, .ncb-spine::after{
-  content: ''; position: absolute; left: 1px; right: 1px; height: 5px; border-radius: 3px;
-  background: linear-gradient(180deg, rgba(255,234,208,.16), rgba(0,0,0,.34));
+  content: ''; position: absolute; left: 1px; right: 1px; height: 6px; border-radius: 4px;
+  background: linear-gradient(180deg, rgba(255,238,214,.2), rgba(0,0,0,.3));
 }
 .ncb-spine::before{ top: 9%; }
 .ncb-spine::after{ bottom: 9%; }
 
 /* ---- the text block -----------------------------------------------
    Inset by the square on three sides, and only as deep as the space
-   between the two boards. Ruled fine enough to read as leaves. */
-.ncb-edge{ position: absolute; backface-visibility: hidden; transition: opacity 260ms linear; }
+   between the two boards. Ruled fine enough to read as leaves, and
+   rounded at the fore-edge corners so the block follows the covers
+   rather than ending in a square slab inside a rounded one. */
+.ncb-edge{ position: absolute; backface-visibility: hidden; transition: opacity 200ms linear 60ms; }
 .ncb.is-open .ncb-edge{ opacity: 0; }
 .ncb-efore{
   left: var(--bw); top: var(--sq); width: calc(var(--bz) * 2); height: var(--ph);
   transform-origin: left center;
   transform: translateZ(var(--bz)) rotateY(90deg);
+  border-radius: 2px;
   background:
-    linear-gradient(90deg, rgba(42,28,14,.42), rgba(0,0,0,0) 36%, rgba(42,28,14,.30)),
+    linear-gradient(90deg, rgba(42,28,14,.4), rgba(0,0,0,0) 36%, rgba(42,28,14,.28)),
     repeating-linear-gradient(90deg, var(--ncb-paper-2) 0 1.1px, var(--ncb-paper-4) 1.1px 2.2px);
 }
 .ncb-ehead{
   left: 0; top: var(--sq); width: var(--bw); height: calc(var(--bz) * 2);
   transform-origin: center top;
   transform: translateZ(calc(var(--bz) * -1)) rotateX(90deg);
+  border-radius: 0 3px 3px 0;
   background:
-    linear-gradient(180deg, rgba(40,27,14,.26), rgba(0,0,0,0) 46%, rgba(40,27,14,.2)),
+    linear-gradient(180deg, rgba(40,27,14,.24), rgba(0,0,0,0) 46%, rgba(40,27,14,.18)),
     repeating-linear-gradient(0deg, var(--ncb-paper-1) 0 1.1px, var(--ncb-paper-3) 1.1px 2.2px);
 }
 .ncb-etail{
   left: 0; top: calc(var(--h) - var(--sq)); width: var(--bw); height: calc(var(--bz) * 2);
   transform-origin: center top;
   transform: translateZ(var(--bz)) rotateX(-90deg);
+  border-radius: 0 3px 3px 0;
   background:
-    linear-gradient(0deg, rgba(26,17,8,.62), rgba(26,17,8,.3) 48%, rgba(26,17,8,.5)),
+    linear-gradient(0deg, rgba(26,17,8,.58), rgba(26,17,8,.28) 48%, rgba(26,17,8,.46)),
     repeating-linear-gradient(0deg, var(--ncb-paper-2) 0 1.1px, var(--ncb-paper-4) 1.1px 2.2px);
 }
 
@@ -1344,72 +1393,129 @@ blockquote.verse-text{
    had moved, which is the one moment the gold is doing anything. */
 .ncb-cross{
   position: absolute; left: 50%; top: 44%;
-  width: calc(var(--w) * 0.27); height: calc(var(--w) * 0.4);
+  width: calc(var(--w) * 0.28); height: calc(var(--w) * 0.42);
   transform: translate(-50%,-50%);
 }
 .ncb-cross i{
   position: absolute; inset: 0; display: block;
-  clip-path: polygon(38.5% 0, 61.5% 0, 61.5% 27%, 100% 27%, 100% 43.5%,
-                     61.5% 43.5%, 61.5% 100%, 38.5% 100%, 38.5% 43.5%,
-                     0 43.5%, 0 27%, 38.5% 27%);
+  /* The arms have a slight waist and the ends are clipped back at the
+     corners, so the shape reads as cast and softened rather than cut from
+     a sheet with a knife. */
+  clip-path: polygon(40% 1.2%, 42.5% 0, 57.5% 0, 60% 1.2%,
+                     60% 26%, 61.4% 27.2%, 98.6% 27.2%, 100% 28.6%,
+                     100% 42.4%, 98.6% 43.8%, 61.4% 43.8%, 60% 45%,
+                     60% 98.6%, 57.8% 100%, 42.2% 100%, 40% 98.6%,
+                     40% 45%, 38.6% 43.8%, 1.4% 43.8%, 0 42.4%,
+                     0 28.6%, 1.4% 27.2%, 38.6% 27.2%, 40% 26%);
 }
+/* Raised, so the shadow falls away from the light rather than under the
+   shape: down and to the right, soft, and a little wider than the metal. */
 .ncb-cross i.press{
-  transform: translate(1.5px, 2px);
-  background: rgba(0,0,0,.55);
+  transform: translate(2px, 3px) scale(1.012);
+  background: rgba(22,11,2,.5);
 }
 .ncb-cross i.foil{
   background:
     linear-gradient(138deg, var(--ncb-gold-3) 0%, var(--ncb-gold-2) 22%,
       var(--ncb-gold-1) 40%, var(--ncb-gold-2) 58%, var(--ncb-gold-3) 100%);
 }
+/* The bevel: the gold is not a flat shape with a gradient on it but a
+   piece of metal with a rolled edge, so the edge that faces the light is
+   bright all the way round the top-left of the form and the opposite edge
+   is in its own shade. Two short gradients inside the same clip do it —
+   there is no inner stroke to draw, because a stroke would follow the
+   outline evenly and a roll does not. */
+.ncb-cross i.bevel{
+  background:
+    linear-gradient(145deg, rgba(255,250,230,.6) 0%, rgba(255,250,230,.14) 7%,
+      rgba(255,250,230,0) 16%),
+    linear-gradient(-35deg, rgba(74,45,6,.52) 0%, rgba(74,45,6,.12) 7%,
+      rgba(74,45,6,0) 15%);
+}
 /* The light runs across the metal rather than round its outline: a rim on
    all four sides is what made the first one read as a plastic badge. */
 .ncb-cross i.sheen{
   background: linear-gradient(124deg, rgba(255,252,240,0) 30%,
-    rgba(255,252,240,.26) 38%, rgba(255,252,240,.3) 41%,
+    rgba(255,252,240,.3) 38%, rgba(255,252,240,.34) 41%,
     rgba(255,252,240,0) 49%);
 }
 
 /* ---- the pages ----------------------------------------------------
-   Every page darkens toward the spine. That gradient is what makes a flat
-   plane read as a curved one, and it costs nothing. */
+   .ncb-page is the PLANE a leaf lies on: it is placed and it is sized, and
+   it has no appearance of its own. The paper is .ncb-sheet inside it, cut
+   to --sheet, and the leaves showing under that are .ncb-leaves, cut to
+   the same shape and sitting a few pixels out.
+
+   They are separate elements because a clip-path clips an element's own
+   box-shadow with it: the stack of leaves used to be six offset shadows on
+   the page, and the moment the page was cut to the shape of a leaf every
+   one of them was cut away with it. */
 .ncb-page{
   position: absolute; top: var(--sq); left: 0; width: var(--bw); height: var(--ph);
-  background: linear-gradient(170deg, var(--ncb-paper-1), var(--ncb-paper-2));
-  border-radius: 1px 8px 8px 1px;
-  /* the few leaves under this one */
-  box-shadow: 0 1.5px 0 -0.5px var(--ncb-paper-2), 0 3px 0 -1px var(--ncb-paper-3),
-              0 4.5px 0 -1.5px var(--ncb-paper-2), 0 6px 0 -2px var(--ncb-paper-3),
-              0 7.5px 0 -2.5px var(--ncb-paper-2), 0 12px 22px rgba(0,0,0,.45);
 }
-.ncb-page::after{
-  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(90deg, rgba(66,48,26,.5), rgba(66,48,26,.18) 9%,
-    rgba(66,48,26,.05) 20%, rgba(0,0,0,0) 34%);
+.ncb-sheet, .ncb-leaves{
+  position: absolute; inset: 0; display: block;
+  -webkit-clip-path: var(--sheet); clip-path: var(--sheet);
 }
-/* It lies on the same plane as the left page, and it is not revealed
-   until the cover has swung past it — at the block’s own depth it
-   would show through a cover that is still closing over it. */
-.ncb-page-r{
-  transform: translateZ(var(--pz)); opacity: 0;
-  transition: opacity 220ms linear 230ms;
+/* Every page darkens toward the spine and brightens at the crest of its
+   own curve. That gradient is what makes a flat plane read as a curved
+   one, and it costs nothing. */
+.ncb-sheet{
+  background: linear-gradient(95deg, var(--ncb-paper-2) 0%, var(--ncb-paper-1) 30%,
+    var(--ncb-paper-1) 58%, var(--ncb-paper-2) 93%, var(--ncb-paper-3) 100%);
 }
-.ncb.is-open .ncb-page-r{ opacity: 1; }
+/* The fold into the gutter, the turn away at the fore-edge, and the head
+   and tail falling off — the three places a bent sheet loses the light. */
+.ncb-sheet::after{
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(60,42,22,.5), rgba(60,42,22,.2) 7%,
+      rgba(60,42,22,.06) 17%, rgba(0,0,0,0) 31%),
+    linear-gradient(90deg, rgba(0,0,0,0) 52%, rgba(92,68,36,.05) 76%,
+      rgba(92,68,36,.13) 93%, rgba(92,68,36,.19) 100%),
+    linear-gradient(180deg, rgba(92,68,36,.11), rgba(0,0,0,0) 13%,
+      rgba(0,0,0,0) 87%, rgba(92,68,36,.14));
+}
+/* The few leaves under this one: one element, the same cut, shifted out
+   and down so it shows as a crescent at the free edges, and ruled so the
+   crescent reads as separate sheets rather than one grey line. */
+.ncb-leaves{
+  transform: translate(3px, 4px);
+  background:
+    linear-gradient(90deg, var(--ncb-paper-4), var(--ncb-paper-3) 30%, var(--ncb-paper-4)),
+    repeating-linear-gradient(177deg, var(--ncb-paper-3) 0 1.3px,
+      var(--ncb-paper-4) 1.3px 2.6px);
+}
+/* The right-hand page is ALWAYS there. It used to fade in 210ms after the
+   cover started to move, and for the first third of a second of the
+   opening the book was an empty box with a lid coming off it — which
+   nobody ever saw while the book opened by itself at the edge of a tab
+   change, and everybody sees now that a reader taps it and watches.
+
+   It is safe to leave it painted. It sits on the mid-plane of the closed
+   volume, a square inside the boards on every side, and the front cover
+   is in front of it in 3D and above it in paint order, so a shut book
+   shows no part of it. */
+.ncb-page-r{ transform: translateZ(var(--pz)); opacity: 1; }
 
 /* The LEFT page is the same page as the right one, hinged at the spine and
    turned all the way over. It is NOT a child of the cover: a leaf and a
    board are different things that happen to travel together, and parenting
    one to the other means that levelling the covers drops the page half a
    book along with them. Turned 180 degrees it shows its back face, which
-   is exactly what is wanted — the gutter shading and the rounded fore-edge
-   corners mirror with it, so one rule describes both halves of the spread.
-   It leaves forty milliseconds after the cover, because a leaf lying under
-   a board has nothing holding it down once the board has gone. */
+   is exactly what is wanted — the gutter shading, the curve of the leaf
+   and its rounded fore-edge corners all mirror with it, so one shape
+   describes both halves of the spread. It leaves forty milliseconds after
+   the cover, because a leaf lying under a board has nothing holding it
+   down once the board has gone. */
 .ncb-leafpage{
   transform-origin: left center;
   transform: translateZ(var(--pz)) rotateY(0deg); opacity: 0;
-  transition: opacity 200ms linear 230ms,
-              transform var(--ncb-cover-dur, 620ms) cubic-bezier(.34,.62,.2,1) 130ms;
+  /* It appears exactly as it starts to move, and not before: at rest it is
+     the same plane as the right page in the same place, and two opaque
+     coplanar surfaces is a z-fight rather than a leaf. */
+  transition: opacity 90ms linear 110ms,
+              transform var(--ncb-cover-dur, 540ms) cubic-bezier(.34,.62,.2,1) 110ms;
 }
 .ncb.is-open .ncb-leafpage{
   transform: translateZ(var(--pz)) rotateY(-180deg); opacity: 1;
@@ -1419,21 +1525,23 @@ blockquote.verse-text{
    why. The mask is the column gutter. */
 .ncb-rule{
   position: absolute; left: 10%; right: 9%; top: 13%; bottom: 14%;
-  background: repeating-linear-gradient(180deg, rgba(92,72,46,.2) 0 1px, rgba(0,0,0,0) 1px 6px);
+  background: repeating-linear-gradient(180deg, rgba(104,84,56,.13) 0 1px, rgba(0,0,0,0) 1px 6.5px);
   -webkit-mask-image: linear-gradient(90deg, #000 0 45.5%, rgba(0,0,0,0) 45.5% 54.5%, #000 54.5%);
   mask-image: linear-gradient(90deg, #000 0 45.5%, rgba(0,0,0,0) 45.5% 54.5%, #000 54.5%);
 }
 /* A seam where the halves meet, and the shadow each page casts into it.
    Without it two lit planes simply abut and the spread reads as one sheet
-   with a line down it. */
+   with a line down it. Narrower and deeper than it was, because the paper
+   now dips into it on both sides and the shading no longer has to do the
+   dipping on its own. */
 .ncb-gutter{
   position: absolute; top: var(--sq); bottom: var(--sq); left: 0;
-  width: calc(var(--w) * 0.14);
-  transform: translateX(calc(var(--w) * -0.07)) translateZ(calc(var(--pz) + 1px));
-  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(38,26,14,.3) 26%,
-    rgba(22,15,8,.56) 42%, rgba(12,8,4,.72) 50%, rgba(22,15,8,.56) 58%,
-    rgba(38,26,14,.3) 74%, rgba(0,0,0,0));
-  opacity: 0; transition: opacity 260ms linear 300ms; z-index: 6;
+  width: calc(var(--w) * 0.082);
+  transform: translateX(calc(var(--w) * -0.041)) translateZ(calc(var(--pz) + 1px));
+  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(44,30,16,.2) 24%,
+    rgba(26,17,9,.44) 42%, rgba(14,9,4,.6) 50%, rgba(26,17,9,.44) 58%,
+    rgba(44,30,16,.2) 76%, rgba(0,0,0,0));
+  opacity: 0; transition: opacity 220ms linear 200ms; z-index: 6;
 }
 .ncb.is-open .ncb-gutter{ opacity: 1; }
 
@@ -1443,14 +1551,18 @@ blockquote.verse-text{
 /* Short enough to stay inside the book’s own silhouette. At a quarter of
    the cover it hung past the stage and over the one button on the screen. */
 .ncb-ribbon{
-  position: absolute; left: 57%; top: calc(var(--h) - var(--sq) * 3);
-  width: calc(var(--w) * 0.05); height: calc(var(--w) * 0.17);
+  position: absolute; left: 19%; top: calc(var(--h) - var(--sq) * 2.2);
+  width: calc(var(--w) * 0.068); height: calc(var(--w) * 0.17);
   transform-origin: center top;
   transform: translateZ(calc(var(--bz) * 0.1)) rotateX(-7deg);
-  background: linear-gradient(100deg, var(--ncb-ribbon-2), var(--ncb-ribbon-1) 42%,
-    var(--ncb-ribbon-2) 92%);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
-  box-shadow: 0 2px 6px rgba(0,0,0,.55);
+  /* Woven, not printed: a lit edge down one side and the weave across it. */
+  background:
+    linear-gradient(90deg, rgba(255,216,214,.22), rgba(0,0,0,0) 34%, rgba(0,0,0,.26)),
+    repeating-linear-gradient(94deg, rgba(255,255,255,.035) 0 1px, rgba(0,0,0,.03) 1px 2.2px),
+    linear-gradient(100deg, var(--ncb-ribbon-2), var(--ncb-ribbon-1) 42%,
+      var(--ncb-ribbon-2) 92%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
+  box-shadow: 0 2px 7px rgba(0,0,0,.5);
   transition: opacity 240ms linear;
 }
 .ncb.is-open .ncb-ribbon{ opacity: .9; }
@@ -1459,7 +1571,14 @@ blockquote.verse-text{
    One leaf, not a simulated stack: at this size a second turning page is
    invisible and costs another composited layer. The wrapper carries the
    depth so the only thing a gesture writes is an angle — a pixel offset
-   in the drag handler was a second place for the geometry to be wrong. */
+   in the drag handler was a second place for the geometry to be wrong.
+
+   IT BENDS. A leaf cut in half down the middle, the outer half hinged on
+   the inner one, is a sheet that gives as it comes over rather than a
+   rigid slab swinging on a door hinge. The amount is --bend, a plain
+   number from 0 to 1 that the gesture writes and the stylesheet turns into
+   an angle; it peaks at the middle of a turn, which is where a real page
+   is most bent and where this one used to look most like a board. */
 .ncb-turnwrap{
   position: absolute; inset: 0; transform-style: preserve-3d;
   transform: translateZ(calc(var(--pz) + 0.5px)); z-index: 5;
@@ -1467,37 +1586,84 @@ blockquote.verse-text{
 .ncb-turn{
   position: absolute; top: var(--sq); left: 0; width: var(--bw); height: var(--ph);
   transform-origin: left center;
-  background: linear-gradient(170deg, var(--ncb-paper-1), var(--ncb-paper-2));
-  border-radius: 1px 8px 8px 1px;
-  box-shadow: 0 8px 18px rgba(0,0,0,.45);
+  transform-style: preserve-3d;
   opacity: 0;
 }
-/* The face darkens as it lifts, which is the whole of the lighting cue. */
-.ncb-turn::after{
-  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(90deg, rgba(66,48,26,.5), rgba(66,48,26,.18) 9%,
-    rgba(0,0,0,0) 34%);
+.ncb-tin, .ncb-tout{
+  position: absolute; top: 0; height: 100%; width: 50%; display: block;
+  transform-style: preserve-3d;
+}
+.ncb-tin{ left: 0; }
+.ncb-tout{
+  left: 50%; transform-origin: left center;
+  transform: rotateY(calc(var(--bend, 0) * -15deg));
+  transition: transform 180ms cubic-bezier(.3,.1,.3,1);
+}
+/* Under a finger there is nothing to interpolate: the bend IS where the
+   finger is, written on every move. The transition above is for letting
+   go — the paper comes out of whatever bend it was in rather than
+   snapping flat in one frame. */
+.ncb-turn.is-dragging .ncb-tout{ transition: none; }
+/* A turn the reader did not drag — an arrow, or the rest of a committed
+   flick — bends the leaf on the way over and lets it out again, because
+   that is what a hand would have done to it. A keyframe rather than a
+   transition on --bend: an unregistered custom property does not
+   interpolate, and registering one to animate fifteen degrees is a
+   feature query standing between a reader and a page turn. Finite, and
+   taken off with the leaf. */
+@keyframes ncb-bend{
+  0%{ transform: rotateY(0deg); }
+  46%{ transform: rotateY(-15deg); }
+  100%{ transform: rotateY(0deg); }
+}
+.ncb-turn.is-turning .ncb-tout{ animation: ncb-bend 520ms cubic-bezier(.42,.05,.32,1); }
+.ncb-tface{
+  position: absolute; inset: 0; display: block;
+  background: linear-gradient(95deg, var(--ncb-paper-2) 0%, var(--ncb-paper-1) 34%,
+    var(--ncb-paper-1) 72%, var(--ncb-paper-2) 100%);
+}
+.ncb-tin .ncb-tface{ -webkit-clip-path: var(--sheet-i); clip-path: var(--sheet-i); }
+.ncb-tout .ncb-tface{ -webkit-clip-path: var(--sheet-o); clip-path: var(--sheet-o); }
+/* The face darkens as it lifts, which is the whole of the lighting cue,
+   and the outer half darkens further as it bends away from the light. */
+.ncb-tin .ncb-tface::after{
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(66,48,26,.48), rgba(66,48,26,.17) 18%,
+    rgba(0,0,0,0) 62%);
+}
+.ncb-tout .ncb-tface::after{
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(0,0,0,0) 30%, rgba(78,56,30,.06) 70%,
+    rgba(78,56,30,.16) 100%);
+  opacity: calc(0.25 + var(--bend, 0));
 }
 
 /* ---- the ground ---------------------------------------------------
    Drawn in the plane of the screen, not laid flat in 3D: the camera is
    nearly level with the book, so a shadow rotated onto the floor
-   compresses to a line and the object floats. */
+   compresses to a line and the object floats.
+
+   Two shadows in one element: a tight dark core where the book meets the
+   ground, and a wide soft one around it. A single blurred ellipse is a
+   grey smudge; the contact is what makes the book look like it is resting
+   on something rather than hovering over it. */
 .ncb-shadow{
   position: absolute; left: 50%; top: 50%;
-  width: calc(var(--w) * 1.08); height: calc(var(--w) * 0.17);
+  width: calc(var(--w) * 1.16); height: calc(var(--w) * 0.22);
   transform: translate(-50%,-50%) translateY(calc(var(--h) * 0.52)) scaleX(1);
-  background: radial-gradient(50% 50% at 50% 50%, rgba(0,0,0,.78), rgba(0,0,0,0) 72%);
-  filter: blur(9px);
+  background:
+    radial-gradient(38% 42% at 50% 52%, var(--ncb-ground-1), rgba(0,0,0,0) 74%),
+    radial-gradient(50% 50% at 50% 50%, var(--ncb-ground-2), rgba(0,0,0,0) 72%);
+  filter: blur(10px);
   /* It spreads by scaleX, never by width. Width is a layout and a repaint
      of a blurred element on every frame of the opening; a scale is the
      compositor moving something it has already drawn. The frame timings
      did not catch this on a desktop GPU, which is exactly why it is worth
      fixing by inspection rather than by measurement. */
-  transition: transform var(--ncb-dur, 640ms) cubic-bezier(.22,.72,.18,1);
+  transition: transform var(--ncb-dur, 620ms) cubic-bezier(.22,.72,.18,1);
 }
 .bx[data-scene="open"] .ncb-shadow, .bx[data-scene="turning"] .ncb-shadow{
-  transform: translate(-50%,-50%) translateY(calc(var(--h) * 0.42)) scaleX(1.39);
+  transform: translate(-50%,-50%) translateY(calc(var(--h) * 0.46)) scaleX(1.42);
 }
 
 /* ---------------------------------------------------------
@@ -1511,11 +1677,134 @@ blockquote.verse-text{
      and the page scrolls instead of clipping. */
   min-height: calc(100dvh - var(--tabbar-h) - var(--inset-top) - var(--inset-bottom) - 150px);
 }
-.bx-field{ flex: 1; display: flex; align-items: center; justify-content: center; }
+/* ---- where the book's geometry is declared ------------------------
+   On the FIELD, not on the stage, because two things in here have to be
+   exactly the same size: the drawn book, and the button a reader presses
+   to open it. A custom property cascades down, so declaring the numbers
+   on the element that contains both gives them one source. Sized from the
+   stage and typed again on the button, the target was the right size at
+   the width it was written at and wrong at every other.
+
+   --w has to be set where the rest of the geometry is DERIVED from it. A
+   calc() resolves against the element it is declared on, so overriding
+   --w one level down gave a cover 152px wide on a block still 426px tall,
+   which hung the book through the tab bar. Everything below is one
+   declaration block for that reason, and the landscape override sets --w
+   here too. */
+.bx-field{
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  /* The surface a reader drags. The stage over it is inert. */
+  position: relative; touch-action: pan-y; min-height: 230px;
+  /* 62vw on a phone; the cap is what a tablet gets, and it is set
+     against the reading column rather than the glass. The book is the
+     subject of this screen, so it takes the room. */
+  --w: min(62vw, 352px);
+  --h: calc(var(--w) * 1.36);
+  /* A real Bible is thick, and a drawn one has to be thicker than real to
+     read as thick at all at 350px. 0.19 of the cover was measured off a
+     hardback and looked like a novel. */
+  --d: calc(var(--w) * 0.23);
+  --half: calc(var(--d) / 2);
+  --sq: calc(var(--w) * 0.035);           /* the square: cover over pages */
+  --bd: calc(var(--w) * 0.026);           /* the board itself */
+  --bz: calc(var(--half) - var(--bd));    /* the text block's own front face */
+  --bw: calc(var(--w) - var(--sq));       /* ... and its width */
+  --ph: calc(var(--h) - var(--sq) * 2);   /* ... and the height of a page */
+  /* The corner roll. One radius for the outer corners of a board and one
+     for the two at the spine, which a binding holds square. Both are a
+     fraction of the cover: a fixed pixel radius is a different book at
+     every width, and on a tablet it is a sharp-cornered slab. */
+  --cr: calc(var(--w) * 0.058);
+  --cr-s: calc(var(--w) * 0.014);
+  /* The plane the open spread rests on. A book open in the middle has
+     half its block under each page, so both page surfaces come to rest on
+     the MID-PLANE of the closed volume — which is zero. Anything in front
+     of that lifts the paper above the boards and the covers stop
+     overhanging the pages, which is the whole of what makes a bound book
+     look bound. */
+  --pz: 0px;
+  /* ---- the shape of a leaf -------------------------------------------
+     A sheet of paper in an open book is not a rectangle, and drawing it as
+     one is the single clearest tell in the whole object: two flat panels
+     meeting at a line. This is the silhouette of ONE leaf, and three
+     things are happening in it.
+
+       1. AT THE SPINE IT IS PULLED INTO THE GUTTER. The first points are
+          inset 2.4% at head and tail, so the paper arrives at the binding
+          lower than it stands in the open — which is what being sewn in
+          does to it.
+       2. IT CRESTS AT ABOUT 40% OUT, where the curve is highest and the
+          sheet is at its full height.
+       3. IT ROLLS OFF AT THE FORE-EDGE into a wide corner, the way the
+          free edge of a page turns away from the reader.
+
+     One shape, shared by the top sheet, the leaves under it and the
+     turning leaf, so every piece of paper in the object is cut the same.
+     The left page is this one turned over, so the whole curve mirrors
+     with it and the spread is symmetrical without a second shape. */
+  --sheet: polygon(
+    0% 2.4%, 12% 1.1%, 26% 0.35%, 40% 0%,
+    62% 0.5%, 78% 1.7%, 89% 3.6%, 96% 6.2%, 99.4% 9.4%, 100% 13%,
+    100% 87%,
+    99.4% 90.6%, 96% 93.8%, 89% 96.4%, 78% 98.3%, 62% 99.5%,
+    40% 100%, 26% 99.65%, 12% 98.9%, 0% 97.6%);
+  /* The two halves of the turning leaf. It bends about its own middle, so
+     it is cut in two down that line and each half keeps the part of the
+     curve it owns. Straight edges where the cut is, or the bend shows a
+     notch. */
+  --sheet-i: polygon(0% 2.4%, 24% 1.2%, 52% 0.35%, 80% 0.05%, 100% 0%,
+                     100% 100%, 80% 99.95%, 52% 99.65%, 24% 98.8%, 0% 97.6%);
+  --sheet-o: polygon(0% 0%, 24% 0.8%, 56% 3.1%, 78% 6.6%,
+                     92% 10.6%, 98.8% 15.4%, 100% 20%,
+                     100% 80%,
+                     98.8% 84.6%, 92% 89.4%, 78% 93.4%, 56% 96.9%, 24% 99.2%, 0% 100%);
+}
+
+/* ---- the one thing in here that takes a tap -----------------------
+   The book is the control. It is a real button, sized to the object
+   rather than to the region, so a reader who presses the leather presses
+   the control and a reader who presses beside it presses nothing: an
+   invisible target the size of the whole field swallowed taps a hand's
+   width from any book at all.
+
+   It is a BUTTON, not a div with a handler, so it is in the tab order,
+   announces itself, and answers Enter and Space without a key handler of
+   this screen's own. Its name says what it will do, and it changes with
+   the scene — closed it opens the book, open it opens the chapter. */
+.bx-opener{
+  position: absolute; top: 50%; left: 50%;
+  width: var(--w); height: var(--h);
+  transform: translate(-50%, -50%) scale(1.05);
+  background: none; border: 0; padding: 0; margin: 0;
+  border-radius: var(--cr); cursor: pointer;
+  touch-action: pan-y;                 /* the field's horizontal drag, not the browser's */
+  z-index: 2;
+}
+.bx[data-scene="open"] .bx-opener{
+  transform: translate(-50%, -50%) scale(1.45, 0.72);
+  border-radius: var(--cr-s);
+}
+.bx-opener:focus-visible{
+  outline: 2px solid var(--accent); outline-offset: 6px;
+}
+
+/* The invitation. It is the only words under a closed book, and it goes
+   when the book is open rather than fading to nothing a reader can still
+   tab to: visibility takes it out of the accessibility tree as well as
+   off the screen, so nothing announces "Tap to open" over an open book.
+   Its height is held whatever it says, so the composition does not jump
+   by a line at the end of the opening. */
+.bx-hint{
+  min-height: 24px; text-align: center; margin-top: var(--space-sm);
+  font-family: var(--font-ui); font-size: var(--fs-support); color: var(--text-faint);
+  transition: opacity 180ms linear, visibility 0s linear 180ms;
+}
+.bx[data-scene="open"] .bx-hint{ opacity: 0; visibility: hidden; }
+
 .bx-head{
   display: grid; grid-template-columns: var(--touch-min) 1fr var(--touch-min);
   align-items: center; gap: var(--space-xs);
-  text-align: center; min-height: 92px;
+  text-align: center; min-height: 80px;
 }
 .bx-head-inner{ min-width: 0; }
 .bx-testament{
@@ -1528,6 +1817,14 @@ blockquote.verse-text{
   margin-top: var(--space-xs);
 }
 .bx-chapter{ color: var(--text-dim); font-size: var(--fs-support); margin-top: 2px; }
+/* A closed book does not say which page it is at. The name and the two
+   arrows are what the opening REVEALS, so while it is shut they are not
+   on the screen and not in the tab order — but their space is held, by
+   the head's own min-height, so nothing moves when they arrive. */
+.bx[data-scene="closed"] .bx-head-inner,
+.bx[data-scene="closed"] .bx-arrow{
+  opacity: 0; pointer-events: none; visibility: hidden;
+}
 /* The title changes with the page it belongs to, so it moves with it — and
    in the same direction. A name that fades straight up tells a reader that
    something was replaced; one that leaves to the left tells them which way
@@ -1539,15 +1836,16 @@ blockquote.verse-text{
 @keyframes bx-in-prev{ from{ opacity: 0; transform: translateX(-16px); } }
 .bx-head-inner.bx-in-next{ animation: bx-in-next 240ms var(--ease); }
 .bx-head-inner.bx-in-prev{ animation: bx-in-prev 240ms var(--ease); }
-/* It also ARRIVES while the book is still settling, not after it: the one
-   control a reader came for should not be invisible for two thirds of a
-   second. The class is set only when the introduction is owed, so this
-   plays with the opening and never on a repaint. No timer sequences it,
-   and the global reduced-motion rule removes it outright. */
+/* What the opening reveals arrives WHILE the book is still settling, not
+   after it. The one reading action is no longer in this list, because it
+   is on the screen before the book is touched — a reader who came to read
+   never waits for an animation to offer it. What is left is the name of
+   the book and the two arrows that change it, and neither means anything
+   until there is an open book for them to be about. No timer sequences
+   them, and the global reduced-motion rule removes them outright. */
 @keyframes bx-title-in{ from{ opacity: 0; transform: translateY(6px); } }
-.bx.is-introducing .bx-head-inner{ animation: bx-title-in 280ms var(--ease) 360ms backwards; }
-.bx.is-introducing .bx-actions,
-.bx.is-introducing .bx-utils{ animation: bx-title-in 280ms var(--ease) 450ms backwards; }
+.bx.is-introducing .bx-head-inner{ animation: bx-title-in 280ms var(--ease) 300ms backwards; }
+.bx.is-introducing .bx-arrow{ animation: bx-title-in 280ms var(--ease) 400ms backwards; }
 
 /* They belong to the title, not to the picture. Sitting on the stage they
    covered the fore-edge of the open spread at every width, and a reader
@@ -1564,36 +1862,33 @@ blockquote.verse-text{
 .bx-arrow:active{ opacity: .5; transition-duration: 0s; }
 .bx-arrow[disabled]{ opacity: .25; pointer-events: none; }
 
-.bx-actions{ display: flex; flex-direction: column; gap: var(--space-sm); margin-top: var(--space-lg); }
+.bx-actions{ display: flex; flex-direction: column; gap: var(--space-sm); margin-top: var(--space-sm); }
 .bx-utils{ display: flex; gap: var(--space-sm); margin-top: var(--space-sm); }
 .bx-utils .bible-util{ flex: 1; }
 
-/* The surface a reader drags. It sits over the stage, which is inert. */
-.bx-field{ position: relative; touch-action: pan-y; min-height: 230px; }
 /* A phone on its side has width, not height: stacking the same column puts
    the one action a reader came for below the fold. The book takes the left,
    everything that is words takes the right, and nothing has to scroll. */
 @media (orientation: landscape) and (max-height: 500px){
   /* The book spans all four rows, so it is the book that sets the height of
      the whole composition — compacting the text beside it buys nothing. */
-  /* --w has to be set where the rest of the geometry is DERIVED from it.
-     Every other token is a calc() declared on .ncb-stage, and a calc()
-     resolves against the element it is declared on — so overriding --w
-     one level down gave a cover 152px wide on a block still 426px tall,
-     which hung the book through the tab bar. */
-  .ncb-stage{ --w: min(20vw, 152px); }
+  .bx-field{ --w: min(20vw, 152px); grid-column: 1; grid-row: 1 / span 5; min-height: 0; }
+  /* The invitation shares the book's cell rather than taking a row of its
+     own: a phone on its side has 390 pixels of height and a row below the
+     book costs twenty-eight of them. The book is centred in that cell, so
+     there is already space under it for a line. */
+  .bx-hint{ grid-column: 1; grid-row: 1 / span 5; align-self: end;
+            min-height: 0; margin-top: 0; }
   .bx{
     display: grid; grid-template-columns: 44% 1fr;
     column-gap: var(--space-xl); align-content: center; min-height: 0;
   }
-  .bx-field{ grid-column: 1; grid-row: 1 / span 4; min-height: 0; }
   .bx-head{ grid-column: 2; grid-row: 1; min-height: 0; text-align: left; }
-  .bx-actions{ grid-column: 2; grid-row: 2; margin-top: var(--space-md); }
+  .bx-actions{ grid-column: 2; grid-row: 2; margin-top: var(--space-sm); }
   .bx-utils{ grid-column: 2; margin-top: var(--space-xs); }
   /* Twenty pixels, which is the difference between the last row clearing
      the tab bar and sitting under it. */
   .bx-book{ font-size: var(--fs-section); }
-  .bx-actions{ margin-top: var(--space-sm); }
 }
 
 /* Leaving for the reader: the open book comes toward the viewer, loses its
@@ -1604,24 +1899,29 @@ blockquote.verse-text{
    browser fall back to interpolating matrices, which takes the book on a
    path through angles it was never posed at. */
 .bx.is-leaving .ncb{
-  transform: rotateX(0deg) rotateY(0deg) scale(2.4) translate(calc(var(--w) / 2), -8px);
+  transform: rotateX(0deg) rotateY(0deg) scale(2.4)
+             translate(calc(var(--w) / 2), calc(var(--h) * -0.02));
   opacity: 0;
   transition: transform 460ms cubic-bezier(.36,0,.2,1), opacity 300ms linear 200ms;
 }
 .bx.is-leaving .ncb-shadow{ opacity: 0; transition: opacity 160ms linear; }
 .bx.is-leaving .bx-head-inner,
 .bx.is-leaving .bx-arrow,
+.bx.is-leaving .bx-hint,
 .bx.is-leaving .bx-actions,
 .bx.is-leaving .bx-utils{ opacity: 0; transition: opacity 160ms linear; }
 
-/* Reduced motion: the book is simply open. Every transform transition above
-   is already switched off by the global rule; these keep the object from
-   sitting in a half-built state while it waits for an animation that will
-   never run. */
+/* Reduced motion: there is still a closed book and it still takes a tap,
+   because that is the reader's own choice to make and not an animation —
+   but the tap arrives at an open book with nothing in between. Every
+   transform transition above is already switched off by the global rule;
+   these keep the object from sitting in a half-built state while it waits
+   for an animation that will never run. */
 @media (prefers-reduced-motion: reduce){
-  .ncb, .ncb-front, .ncb-edge, .ncb-page-r, .ncb-leafpage, .ncb-gutter,
+  .ncb, .ncb-stage, .ncb-front, .ncb-edge, .ncb-page-r, .ncb-leafpage, .ncb-gutter,
   .ncb-ribbon, .ncb-shadow{ transition: none !important; }
   .bx.is-leaving .ncb{ opacity: 0; transform: none; }
+  .bx-hint{ transition: none !important; }
 }
 .bible-jump{ margin-bottom: var(--space-lg); }
 
@@ -3662,6 +3962,26 @@ function validateAppId(id){
 
    ========================================================= */
 const APP_UPDATES = [
+  {
+    id: 'v1-15-1',
+    version: '1.15.1',
+    title: 'A Bible you open',
+    date: '2026-12-01',
+    summary: 'The Bible now waits closed until you open it, and the book itself is softer, ' +
+             'thicker and warmer in the hand — the pages bend, the leather is rounded, and ' +
+             'the cross is raised.',
+    improvements: [
+      'The Bible tab opens on a closed book. Tap it and it opens — the cover swings, the pages appear and it settles into the spread',
+      'The book is drawn as a rounder, warmer object: softened leather corners, bevelled edges, a thicker spine and a raised gold cross',
+      'The pages are curved sheets of paper rather than flat panels, and they bend as you turn between books',
+      'Tap the open pages to start reading, or use the button as before',
+      'Continue reading now names the book and chapter it will take you to'
+    ],
+    fixes: [
+      'The book no longer opens by itself as you arrive, so you can see it closed and open it when you want to',
+      'The pages are there the moment the cover lifts, instead of appearing a third of a second later'
+    ]
+  },
   {
     id: 'v1-15-0',
     version: '1.15.0',
@@ -14252,6 +14572,11 @@ function closeBibleReader(){
   /* The explorer comes back to the book and chapter that were being read,
      not to whatever was being browsed before the reader opened. */
   bxWantsResync = true;
+  /* And it comes back to an OPEN book, however the reader got into the
+     chapter — through the object, through the book list, or through a
+     link from another tab. Somebody who has just been reading Scripture
+     has opened the Bible by any definition that matters. */
+  bxWantsOpening = false;
   if(currentTab === 'bible') renderBibleHome();
 }
 
@@ -14416,15 +14741,25 @@ let bxChapter = 1;
 /* The scene the object is in. Animation is presentation, so nothing
    canonical is ever derived from this. */
 let bxScene = "closed";
-/* Whether the opening is owed. Entering the tab earns one; coming back
-   from the reader does not — replaying the whole introduction every time
-   somebody closes a chapter would be a toll on the way to reading. */
+/* Whether the book is still shut. Entering the tab shuts it; opening it
+   is the reader's to do, and reading a chapter counts as having opened
+   it — making somebody open the book again on the way out of every
+   chapter would be a toll on the way back to reading. */
 let bxWantsOpening = true;
 /* Whether the explorer should move to the reading position. Entering the
    tab and closing the reader both earn it; a repaint on its own does not,
    or a reader browsing Judges would be yanked back to Psalms by an index
    arriving late. */
 let bxWantsResync = true;
+/* When the book last came open, so that two taps in quick succession are
+   read as one. A number, not a timer: nothing has to be cancelled when a
+   reader leaves inside the window. */
+let bxOpenedAt = 0;
+/* Set the moment a finger has moved far enough to be a gesture rather
+   than a tap, and read by the click that follows it. Without this a
+   swipe between books ends with a click on the button over the paper,
+   and the reader lands in a chapter they were only browsing past. */
+let bxTapBlocked = false;
 let bxTimer = null;
 let bxLeafTimer = null;
 let bxEditionBuilt = null;
@@ -14442,10 +14777,12 @@ function bxLeave(){
   bxClearTimer();
   if(bxLeafTimer){ clearTimeout(bxLeafTimer); bxLeafTimer = null; }
   bxDrag = null;
+  bxTapBlocked = false;
   if(bxScene !== "reading") bxScene = "closed";
   const root = document.querySelector(".bx");
   if(root) root.classList.remove("is-leaving", "is-swapping", "is-introducing",
     "is-next", "is-prev");
+  bxLeafFree();
   bxTitleFree();
 }
 
@@ -14489,15 +14826,29 @@ function bibleObjectHtml(){
       '<div class="ncb-edge ncb-etail"></div>' +
       '<div class="ncb-edge ncb-efore"></div>' +
       '<div class="ncb-ribbon"></div>' +
-      '<div class="ncb-page ncb-page-r"><div class="ncb-rule"></div></div>' +
+      /* A leaf is the plane, the few sheets showing under it, and the
+         sheet itself. The two are separate elements because a clip-path
+         clips an element's own box-shadow away with it, and the leaves
+         used to BE a box-shadow. Written out twice rather than built by a
+         helper: these two class lists are what the contracts read. */
+      '<div class="ncb-page ncb-page-r">' +
+        '<i class="ncb-leaves"></i>' +
+        '<i class="ncb-sheet"><i class="ncb-rule"></i></i>' +
+      '</div>' +
       '<div class="ncb-turnwrap">' +
-        '<div class="ncb-turn" id="bxTurn"><div class="ncb-rule"></div></div>' +
+        '<div class="ncb-turn" id="bxTurn">' +
+          '<i class="ncb-tin"><i class="ncb-tface"></i></i>' +
+          '<i class="ncb-tout"><i class="ncb-tface"></i></i>' +
+        '</div>' +
       '</div>' +
       '<div class="ncb-gutter"></div>' +
-      '<div class="ncb-page ncb-leafpage"><div class="ncb-rule"></div></div>' +
+      '<div class="ncb-page ncb-leafpage">' +
+        '<i class="ncb-leaves"></i>' +
+        '<i class="ncb-sheet"><i class="ncb-rule"></i></i>' +
+      '</div>' +
       '<div class="ncb-cover ncb-front">' +
         board('<div class="ncb-cross"><i class="press"></i><i class="foil"></i>' +
-          '<i class="sheen"></i></div>') +
+          '<i class="bevel"></i><i class="sheen"></i></div>') +
         '<div class="ncb-in"></div>' +
       '</div>' +
     '</div>' +
@@ -14543,8 +14894,16 @@ function renderBibleHome(){
           '<button class="bx-arrow" id="bxNext" onclick="bxGo(1)" aria-label="Next book"></button>' +
         '</div>' +
         '<div class="bx-field" id="bxField">' +
+          /* The book IS the control. The artwork after this is inert and
+             hidden from assistive technology; this is the real button,
+             the same size as the object, named for what it will do. It
+             comes FIRST so that the press — .bx-opener:active ~ .ncb-stage
+             — can reach the artwork, and is painted over it by z-index. */
+          '<button class="bx-opener" id="bxOpener" onclick="bxTapBook()" ' +
+            'aria-label="Open the Bible"></button>' +
           bibleObjectHtml() +
         '</div>' +
+        '<div class="bx-hint" id="bxHint">Tap to open</div>' +
         '<div class="bx-actions">' +
           '<button class="btn-primary btn-block" id="bxRead" onclick="bxRead()">' +
             escapeHtml(bxReadLabel()) + '</button>' +
@@ -14582,7 +14941,7 @@ function renderBibleHome(){
   bxWantsResync = false;
 
   bxPaint();
-  bxMaybeOpen();
+  bxSettleScene();
 }
 
 function bxArrowGlyphs(){
@@ -14602,7 +14961,15 @@ function bxHeadHtml(b){
       escapeHtml(b.n) + '</div>' +
     '<div class="bx-chapter">' + escapeHtml(bxChapterLine(b)) + '</div>';
 }
-function bxReadLabel(){ return bxIsResume() ? "Continue reading" : "Read chapter " + bxChapter; }
+/* The one reading action names where it goes. It is on the screen before
+   the book has been opened — so the name of the book is not yet above it —
+   and a button reading only "Continue reading" under a shut book is a
+   button whose outcome a reader cannot predict. */
+function bxReadLabel(){
+  const b = bxBook();
+  if(!b) return bxIsResume() ? "Continue reading" : "Read chapter " + bxChapter;
+  return (bxIsResume() ? "Continue reading " : "Read ") + b.n + " " + bxChapter;
+}
 function bxChapterValue(b){ return String(bxChapter) + " of " + String(b.ch); }
 
 /* The words, and only the words. Used for a change that must not disturb
@@ -14622,6 +14989,9 @@ function bxPaint(){
      Genesis, here or in bibleStep(). */
   if(prev) prev.disabled = bxIndex <= 0;
   if(next) next.disabled = bxIndex >= books.length - 1;
+  /* The button laid over the book names the chapter it will open, so a
+     reader who swipes to Ruth is not still being offered Judges. */
+  bxOpenerPaint();
 }
 
 /* True only when the selection is exactly where the reader left off. */
@@ -14635,40 +15005,97 @@ function bxChapterLine(b){
   return b.ch === 1 ? "1 chapter" : "Chapter " + bxChapter + " of " + b.ch;
 }
 
-/* ---------- the opening ---------- */
-function bxMaybeOpen(){
+/* ---------- the scene ---------- */
+/* Puts the object into the scene it belongs in, and NEVER opens it.
+   Arriving on a tab is not a request to open a book: this used to open
+   one every time, so the signature animation of the whole app played
+   itself at a reader who had not asked for it and could not replay it.
+   The opening has exactly one trigger now and it is a finger.
+
+   renderBibleHome() runs again whenever a reader closes a chapter and
+   whenever a late index arrives, so this is called far more often than a
+   reader changes screens. It only ever writes the scene it is already in,
+   which is why it can be. */
+function bxSettleScene(){
   const root = document.querySelector(".bx");
   const book = document.getElementById("bxBook");
   if(!root || !book) return;
-  root.classList.remove("is-leaving");
-  root.classList.remove("is-introducing");
-  if(!bxWantsOpening){
-    /* Already been opened this visit: show it open, with no animation owed. */
-    book.classList.add("is-open");
-    root.setAttribute("data-scene", "open");
-    bxScene = "open";
-    return;
-  }
-  bxWantsOpening = false;
-  /* Marks this paint as the introduction, which is what the title and the
-     actions hang their arrival on. */
-  if(!bxReduced()) root.classList.add("is-introducing");
-  if(bxReduced()){
-    book.classList.add("is-open");
-    root.setAttribute("data-scene", "open");
-    bxScene = "open";
-    return;
-  }
-  /* The beat before the cover swings is a transition-delay in the
-     stylesheet, not a timer here. renderBibleHome() runs again whenever the
-     reader closes and whenever an index arrives, so a timer started in it is
-     a timer started per repaint — thirty rounds of the stress contract left
-     thirty-one of them live. Nothing waits on a clock now, and a reader can
-     take hold of the book while it is still opening rather than after. */
+  root.classList.remove("is-leaving", "is-introducing");
+  /* A fresh visit arrives at a shut book; coming back from the reader
+     does not, because having to open the book again on the way out of
+     every chapter is a toll on the way back to reading.
+
+     It READS the flag and never clears it. enterBible() paints this
+     screen twice — once from whatever is cached and again when the
+     edition index arrives — so a settle that consumed the flag left the
+     second paint thinking the book had already been opened, and the book
+     opened itself about a second after the reader got there. */
+  const shut = bxWantsOpening;
+  book.classList.toggle("is-open", !shut);
+  root.setAttribute("data-scene", shut ? "closed" : "open");
+  bxScene = shut ? "closed" : "open";
+  bxOpenerPaint();
+}
+
+/* ---------- the opening ---------- */
+/* The one thing that opens the book. Every step of it is a class: the
+   beat before the cover swings, the pages appearing behind it, the leaf
+   coming over, the gutter arriving and the name of the book landing are
+   all delays declared in the stylesheet beside the thing they delay.
+
+   NO TIMER OPENS THE BOOK. A timer started here would be a timer per
+   repaint if this were ever called from a render — thirty rounds of the
+   stress contract once left thirty-one of them live — and it would also
+   be a second place where the length of the opening is written down.
+
+   Reduced motion gets the same two scenes and nothing between them: the
+   class that sequences the introduction is simply never set, and every
+   transition in the object is already off. */
+function bxOpenBook(){
+  const root = document.querySelector(".bx");
+  const book = document.getElementById("bxBook");
+  if(!root || !book || bxScene !== "closed") return;
+  bxScene = "open";
+  bxWantsOpening = false;              /* the book is open until the tab is left */
+  bxOpenedAt = Date.now();
   book.classList.add("is-open");
   root.setAttribute("data-scene", "open");
-  bxScene = "open";
+  if(!bxReduced()) root.classList.add("is-introducing");
+  bxOpenerPaint();
 }
+
+/* ---------- the tap ---------- */
+/* What a tap on the book means depends on whether the book is shut, and
+   on nothing else. A gesture is not a tap: bxUp() blocks the click the
+   moment a finger has travelled far enough to have been a drag or a
+   scroll, so a swipe that happens to end over the paper never opens a
+   chapter.
+
+   The window after an opening is there because two taps in quick
+   succession are one decision arriving twice, not a reader who has looked
+   at the page and chosen to read it. It is a comparison against the
+   moment the book opened, not a timer: there is nothing to cancel if the
+   reader walks away inside it. */
+function bxTapBook(){
+  if(bxTapBlocked){ bxTapBlocked = false; return; }
+  if(bxScene === "closed"){ bxOpenBook(); return; }
+  if(bxScene !== "open") return;
+  if(Date.now() - bxOpenedAt < 420) return;
+  bxRead();
+}
+
+/* The name of that button, which has to say which of the two things it
+   is about to do. One name across both scenes is a name that is wrong in
+   one of them. */
+function bxOpenerPaint(){
+  const btn = document.getElementById("bxOpener");
+  if(!btn) return;
+  const b = bxBook();
+  btn.setAttribute("aria-label", bxScene === "closed"
+    ? "Open the Bible"
+    : (b ? "Read " + b.n + " " + bxChapter : "Read this chapter"));
+}
+
 
 /* ---------- moving between books ---------- */
 /* A turn is presentation. The index changes the moment the move is
@@ -14733,9 +15160,15 @@ function bxTurnLeaf(dir, fromProgress){
      Backward: one comes back the other way, so it starts already turned. */
   const a0 = dir > 0 ? -174 * start : -174 * (1 - start);
   leaf.style.transform = bxLeafAngle(a0);
+  /* A turn nobody is holding bends the leaf on the way over and lets it
+     out again. It is a keyframe on the outer half, started by a class,
+     because what bends is a child of what turns and the two are not the
+     same movement. */
+  leaf.classList.remove("is-dragging", "is-turning");
   /* Force the start frame before the transition is attached, or the browser
      coalesces both writes and nothing moves. */
   void leaf.offsetWidth;
+  leaf.classList.add("is-turning");
   leaf.style.transition = "transform 520ms cubic-bezier(.42,.05,.32,1)";
   leaf.style.transform = bxLeafAngle(dir > 0 ? -174 : 0);
   bxLeafHide(520);
@@ -14744,13 +15177,31 @@ function bxTurnLeaf(dir, fromProgress){
    A pixel offset written here was a second copy of the geometry, and it
    was wrong at every size but the one it was typed at. */
 function bxLeafAngle(deg){ return "rotateY(" + deg + "deg)"; }
+/* How far the leaf is bent, from flat at either end of a turn to its
+   deepest halfway through — which is where a page being turned by hand is
+   most bent, and where this one used to look most like a board swinging
+   on a hinge. A plain number: the stylesheet decides how many degrees it
+   is worth, so there is one place to change the bend and it is beside the
+   thing that bends. */
+function bxLeafBend(p){ return Math.sin(Math.max(0, Math.min(1, p)) * Math.PI); }
 function bxLeafHide(ms){
   if(bxLeafTimer) clearTimeout(bxLeafTimer);
   bxLeafTimer = setTimeout(function(){
     bxLeafTimer = null;
     const leaf = document.getElementById("bxTurn");
-    if(leaf) leaf.style.opacity = "0";
+    if(!leaf) return;
+    leaf.style.opacity = "0";
+    bxLeafFree();
   }, ms);
+}
+/* Everything a turn wrote on the leaf, taken off. A leaf left bent and
+   classed is a leaf that bends again the next time one is reset, from
+   wherever the last gesture abandoned it. */
+function bxLeafFree(){
+  const leaf = document.getElementById("bxTurn");
+  if(!leaf) return;
+  leaf.classList.remove("is-dragging", "is-turning");
+  leaf.style.removeProperty("--bend");
 }
 
 /* ---------- the drag ---------- */
@@ -14767,23 +15218,31 @@ function bxBindField(){
   field.addEventListener("pointermove", bxMove);
   field.addEventListener("pointerup", bxUp);
   field.addEventListener("pointercancel", bxUp);
+  field.addEventListener("pointerleave", bxOut);
 }
+/* A press is taken in both scenes, because a closed book has to answer a
+   finger too. Only the TURN is gated on the book being open: there is
+   nothing to turn between in a book that is shut. */
 function bxDown(e){
-  if(bxScene !== "open" || bxReduced()) return;
   if(e.pointerType === "mouse" && e.button !== 0) return;
-  bxDrag = { x: e.clientX, y: e.clientY, t: Date.now(), axis: null, id: e.pointerId };
+  bxTapBlocked = false;
+  bxDrag = { x: e.clientX, y: e.clientY, t: Date.now(), axis: null, id: e.pointerId,
+             turn: bxScene === "open" && !bxReduced() };
 }
 function bxMove(e){
   if(!bxDrag || e.pointerId !== bxDrag.id) return;
   const dx = e.clientX - bxDrag.x, dy = e.clientY - bxDrag.y;
   if(!bxDrag.axis){
     if(Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    /* Past the slop in any direction this was a gesture, not a tap, and
+       the click it ends with belongs to the gesture. */
+    bxTapBlocked = true;
     bxDrag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-    if(bxDrag.axis === "x" && e.target.setPointerCapture){
+    if(bxDrag.axis === "x" && bxDrag.turn && e.target.setPointerCapture){
       try{ e.target.setPointerCapture(e.pointerId); }catch(err){}
     }
   }
-  if(bxDrag.axis !== "x") return;
+  if(bxDrag.axis !== "x" || !bxDrag.turn) return;
   const books = bxBooks();
   const dir = dx < 0 ? 1 : -1;
   /* At either end there is nothing to turn to, so the leaf does not move
@@ -14794,6 +15253,11 @@ function bxMove(e){
   if(leaf){
     leaf.style.transition = "none";
     leaf.style.opacity = "1";
+    leaf.classList.add("is-dragging");
+    leaf.classList.remove("is-turning");
+    /* Under a finger the bend is written every move, so the paper gives
+       where the hand is rather than playing an animation at it. */
+    leaf.style.setProperty("--bend", bxLeafBend(p).toFixed(3));
     leaf.style.transform = bxLeafAngle(dir > 0 ? -174 * p : -174 * (1 - p));
   }
   /* The name of the book travels with the leaf rather than waiting for it.
@@ -14813,6 +15277,9 @@ function bxUp(e){
   const dt = Math.max(1, Date.now() - d.t);
   const fast = (d.p * 150) / dt > 0.45;
   const leaf = document.getElementById("bxTurn");
+  /* Let go, and the paper comes out of its bend over the transition the
+     stylesheet gives it rather than snapping flat in one frame. */
+  if(leaf){ leaf.classList.remove("is-dragging"); leaf.style.setProperty("--bend", "0"); }
   if(d.p > 0.32 || fast){
     const books = bxBooks();
     const to = bxIndex + d.dir;
@@ -14829,12 +15296,25 @@ function bxUp(e){
     bxSnapBack(d);
   }
 }
+/* The finger left the book without finishing anything. A turn it had
+   already committed to is captured and will report its own end, so this
+   only has to clean up the gestures that have not chosen yet — and it
+   must not leave the object pressed under a finger that is gone. */
+function bxOut(e){
+  if(!bxDrag || (e && e.pointerId !== bxDrag.id)) return;
+  if(bxDrag.axis === "x") return;
+  bxDrag = null;
+  bxTapBlocked = true;
+  bxTitleFree();
+}
 /* A cancelled gesture returns the leaf to where it came from. The book is
    unchanged, so nothing but the leaf has to be undone. */
 function bxSnapBack(d){
   bxTitleFree();
   const leaf = document.getElementById("bxTurn");
   if(!leaf) return;
+  leaf.classList.remove("is-dragging");
+  leaf.style.setProperty("--bend", "0");
   leaf.style.transition = "transform 220ms cubic-bezier(.3,.1,.3,1)";
   leaf.style.transform = bxLeafAngle(d.dir > 0 ? 0 : -174);
   bxLeafHide(220);
