@@ -21,7 +21,7 @@
  */
 
 /* APP-CACHE-BEGIN */
-const CACHE_NAME = 'daily-verse-v1.14.2';
+const CACHE_NAME = 'daily-verse-v1.15.0';
 /* APP-CACHE-END */
 
 const ASSETS = [

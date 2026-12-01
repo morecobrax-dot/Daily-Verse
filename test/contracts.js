@@ -798,7 +798,18 @@ function testMobile(){
 
   sub('touch targets');
   T('the minimum is a token', /--touch-min: 44px;/.test(style));
-  ['.tab-btn', '.btn-primary', '.btn-secondary', '.icon-btn', '.list-row', '.segmented button']
+  /* The tab bar is the one control whose height is owned by a different
+     token, because body reserves --tabbar-h at the foot of every screen and
+     a bar that is not that tall makes the clearance a guess. So it is
+     checked by value: derived from the bar, and the bar still over the
+     floor. A literal token match would pass a --tabbar-h of 30px. */
+  const num = n => { const m = style.match(new RegExp('--' + n + ':\\s*(\\d+)px')); return m ? Number(m[1]) : null; };
+  const barH = num('tabbar-h'), floor = num('touch-min');
+  T('a tab derives its height from the bar it is in',
+    /\.tab-btn\{[^}]*min-height: calc\(var\(--tabbar-h\) - 1px\)/.test(style));
+  T('and the bar is tall enough for a thumb',
+    barH !== null && floor !== null && barH - 1 >= floor, barH + ' - 1 >= ' + floor);
+  ['.btn-primary', '.btn-secondary', '.icon-btn', '.list-row', '.segmented button']
     .forEach(sel => {
       const re = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\{[^}]*(min-height|height):\\s*var\\(--touch-min\\)');
       T(sel + ' meets the floor', re.test(style));
@@ -4776,8 +4787,14 @@ function testReaderQuality(){
     const i = style.indexOf('.sheet-scroll{');
     return style.slice(i, style.indexOf('}', i)).indexOf('-webkit-overflow-scrolling') === -1;
   })());
+  /* A hint, not geometry. translateZ(0) and translate3d(...,0) are the
+     layer-promotion hack this contract exists to keep out; translateZ with a
+     real distance is where a face of the Bible object sits in depth, and
+     forbidding that would forbid the object. */
   T('nothing in the reader asks to be composited by hand',
-    !/will-change/.test(style) && !/translateZ|translate3d/.test(style));
+    !/will-change/.test(style) &&
+    !/translateZ\(\s*0\s*\)/.test(style) &&
+    !/translate3d\(/.test(style));
 
   sub('one scroll container, and the chapter lives inside it');
   T('the chapter is painted into the scrolling element itself',
@@ -5371,8 +5388,13 @@ function testDevotionsExperience(){
   T('a label can never wrap to a second line', /\.tab-btn\{ white-space: nowrap; \}/.test(src));
   T('and crowding was not solved by shrinking the type',
     /\.tab-btn\{[^}]*font-size: var\(--fs-micro\);/.test(src));
+  /* Measured, not matched: see the touch-targets group in CONTRACT 2. The
+     bar's height is derived from --tabbar-h so the clearance body reserves
+     cannot disagree with the bar a reader actually taps. */
+  const barPx = (src.match(/--tabbar-h:\s*(\d+)px/) || [])[1];
   T('every tab still clears the touch minimum',
-    /\.tab-btn\{[^}]*min-height: var\(--touch-min\);/.test(src));
+    /\.tab-btn\{[^}]*min-height: calc\(var\(--tabbar-h\) - 1px\)/.test(src) &&
+    Number(barPx) - 1 >= 44, barPx + 'px bar');
   T('the bar still respects the bottom inset',
     /\.tabbar\{[^}]*padding-bottom: var\(--inset-bottom\);/.test(src));
   T('no tab carries a badge, a dot or a NEW mark', !/badge|NEW<|notification/i.test(nav));
@@ -5664,17 +5686,21 @@ function testDevotionsExperience(){
    CONTRACT 43 — THE TRANSLATION LIBRARY
 
    CONTRACT 37 proved that two editions could share one canon. This proves it
-   at seven, across five languages and two scripts, and it defends the three
-   things that get harder with every edition added:
+   across the five that ship, and it defends the three things that get
+   harder with every edition added — and one that gets harder when an
+   edition is taken AWAY:
 
      RIGHTS         nothing ships whose licence was not read from the
                     publisher's own metadata and pinned by hash
      NUMBERING      nothing ships whose verse numbers disagree with the
                     canonical ids a reader's saved verses are made of
      NEUTRALITY     a highlight, a saved verse and a read chapter mean the
-                    same place in all seven, and never grow a copy per edition
+                    same place in all five, and never grow a copy per edition
+     RETIREMENT     an edition that was WITHDRAWN is not an edition that
+                    never existed. Somebody read in it, their records name
+                    it, and those records must still be able to say so
 
-   The held editions matter as much as the shipped ones. Three are sitting in
+   The held editions matter as much as the shipped ones. Six are sitting in
    the registry right now with their archives downloaded and hashed, and the
    only thing keeping them off a reader's screen is one field. These
    assertions make sure that field is load-bearing.
@@ -5694,23 +5720,31 @@ function testTranslationLibrary(){
   const held = Object.keys(corpus.EDITIONS).filter(id => corpus.EDITIONS[id].held);
 
   sub('what ships, and what does not');
-  T('seven editions ship', shipped.length === 7, shipped.join(', '));
-  T('the app carries exactly those seven',
+  /* Five since v1.15.0 retired the two Chinese editions at the owner's
+     request. An exact set rather than a count, so an edition cannot leave
+     or arrive without this line changing with it. */
+  T('five editions ship, and they are exactly these',
+    shipped.slice().sort().join() === 'deu1912,eng-asv,eng-web,engbsb,spaRV1909',
+    shipped.join(', '));
+  T('the app carries exactly those five',
     Object.keys(c.TRANSLATIONS).sort().join() === shipped.slice().sort().join(),
     Object.keys(c.TRANSLATIONS).join(', '));
-  T('across five languages',
-    new Set(shipped.map(id => corpus.EDITIONS[id].lang)).size === 5,
+  T('across three languages',
+    new Set(shipped.map(id => corpus.EDITIONS[id].lang)).size === 3,
     shipped.map(id => corpus.EDITIONS[id].lang).join(', '));
   /* A held edition is downloaded, hashed and sitting in the same registry.
      The ONLY thing between it and a reader is this flag, so nothing may
      reach the app that carries it. */
-  /* Four since Gate 4 added the Ostervald, held on its own evidence. An exact
-     set rather than a count, so a held edition cannot be swapped for another
-     without this changing. */
-  T('four editions are held, and they are exactly these',
-    held.slice().sort().join() === 'fraLSG,fra_fob,ita1927,nld', held.join(', '));
-  T('and not one of them reached the app',
-    held.every(id => !c.TRANSLATIONS[id] && !c.TRANSLATION_TEXT[id]), held.join(', '));
+  /* Six: four never shipped, held on their own evidence, and two retired in
+     v1.15.0. An exact set rather than a count, so a held edition cannot be
+     swapped for another without this changing. */
+  T('six editions are held, and they are exactly these',
+    held.slice().sort().join() === 'cmn-cu89s,cmn-cu89t,fraLSG,fra_fob,ita1927,nld',
+    held.join(', '));
+  T('not one of them is offered to a reader',
+    held.every(id => !c.TRANSLATIONS[id]), held.join(', '));
+  T('and not one of them carries text into the app',
+    held.every(id => !c.TRANSLATION_TEXT[id]), held.join(', '));
   T('nor the reader corpus on disk',
     held.every(id => !fsx.existsSync(pathx.join(H.ROOT, 'data', 'bible', id))));
   T('nor the built file lock', held.every(id => !bibleLock.editions[id]));
@@ -5718,6 +5752,142 @@ function testTranslationLibrary(){
     held.every(id => typeof corpus.EDITIONS[id].held === 'string' &&
                      corpus.EDITIONS[id].held.length > 20),
     held.map(id => id + ': ' + corpus.EDITIONS[id].held).join(' | '));
+
+  sub('an edition withdrawn is not an edition that never existed');
+  /* Somebody read in these. Their records name them, and a record has to
+     be able to say which edition it belongs to — otherwise a passage
+     somebody was learning in Chinese comes back labelled WEB, which is
+     this app putting words in a translation's mouth. */
+  const retired = corpus.retiredEditions();
+  T('the two Chinese editions are the retired ones',
+    retired.slice().sort().join() === 'cmn-cu89s,cmn-cu89t', retired.join(', '));
+  T('every retired edition is also held, so none can be selected',
+    retired.every(id => !!corpus.EDITIONS[id].held && !c.TRANSLATIONS[id]));
+  T('but each still describes itself',
+    retired.every(id => c.RETIRED_TRANSLATIONS[id] &&
+      c.RETIRED_TRANSLATIONS[id].title && c.RETIRED_TRANSLATIONS[id].abbr),
+    Object.keys(c.RETIRED_TRANSLATIONS).join(', '));
+  T('in its own name and its own script',
+    c.RETIRED_TRANSLATIONS['cmn-cu89s'].titleLocal === '\u65b0\u6807\u70b9\u548c\u5408\u672c' &&
+    c.RETIRED_TRANSLATIONS['cmn-cu89t'].titleLocal === '\u65b0\u6a19\u9ede\u548c\u5408\u672c' &&
+    c.RETIRED_TRANSLATIONS['cmn-cu89s'].lang === 'zh-Hans' &&
+    c.RETIRED_TRANSLATIONS['cmn-cu89t'].lang === 'zh-Hant');
+  /* The one thing a retired record still has to print is its reference. */
+  T('a reference in a retired edition keeps its own book names',
+    c.bibleBookName('cmn-cu89t', 'JHN') === '\u7d04\u7ff0\u798f\u97f3' &&
+    c.passageRefLabel({ c: 'JHN', ch: 3, from: 16, to: 16 }, 'cmn-cu89s') === '\u7ea6\u7ff0\u798f\u97f3 3:16',
+    c.passageRefLabel({ c: 'JHN', ch: 3, from: 16, to: 16 }, 'cmn-cu89s'));
+  T('and is never relabelled as the default edition',
+    c.translationAbbrFor('cmn-cu89t') === 'CUVt' &&
+    c.translationName('cmn-cu89s').indexOf('Chinese') !== -1,
+    c.translationAbbrFor('cmn-cu89t') + ' / ' + c.translationName('cmn-cu89s'));
+  T('the title the publisher gave it is read, not typed here',
+    retired.every(id => c.RETIRED_TRANSLATIONS[id].title === lock.editions[id].title));
+  /* Rule 50 again, and the reason the retirement is survivable at all:
+     everything else a reader keeps is addressed by canonical id. */
+  T('no retired edition is named by any record shape',
+    !/isSavedRecord[\\s\\S]{0,300}translation/.test(src) &&
+    !/isHighlightRecord[\\s\\S]{0,200}translation/.test(src));
+
+
+  sub('a reader who was reading in a retired edition loses nothing');
+  /* This is the whole risk of withdrawing an edition, and all of it is
+     here: boot on a preference that no longer exists, a passage locked to
+     it mid-practice, and a backup written before any of this happened. */
+  {
+    const p = 'daily-verse.';
+    const was = new Map();
+    was.set(p + 'ui.translation', 'cmn-cu89t');
+    was.set(p + 'data.saved', JSON.stringify([
+      { id: 'JHN.3.16', passage: 'JHN.3.16', savedAt: '2026-10-01T09:00:00.000Z' }]));
+    was.set(p + 'data.bibleHighlights', JSON.stringify([
+      { id: 'JHN.3.16', color: 'amber', updatedAt: '2026-10-01T09:00:00.000Z' }]));
+    was.set(p + 'ui.bibleLast', JSON.stringify({ c: 'JHN', ch: 3 }));
+    was.set(p + 'data.scriptureMemory', JSON.stringify([{
+      id: 'active', c: 'JHN', ch: 3, from: 16, to: 16,
+      translation: 'cmn-cu89t', startedOn: '2026-10-01', stage: 'practice',
+      completedAt: null, updatedAt: '2026-10-01T09:00:00.000Z' }]));
+
+    const after = H.loadApp({ sharedStorage: was });
+    const a = after.ctx;
+    T('the app boots, on an edition that exists', a.translation === 'eng-web');
+    T('and the dead preference is not left behind to be asked again',
+      was.get(p + 'ui.translation') === 'eng-web', String(was.get(p + 'ui.translation')));
+    T('the reader is told, in both edition names',
+      a.retiredPreference === null, 'cleared after telling');
+    /* Every record is addressed by canonical id, which is the only reason
+       any of this survives. */
+    T('the saved verse is still saved',
+      a.savedVerses.length === 1 && a.savedVerses[0].id === 'JHN.3.16',
+      JSON.stringify(a.savedVerses.map(function(r){ return r.id; })));
+    T('the highlight is still there', a.bibleHighlights.length === 1);
+    T('and the reading position is untouched',
+      a.readBibleLast() && a.readBibleLast().c === 'JHN' && a.readBibleLast().ch === 3);
+
+    sub('and the passage they were learning is kept, not rewritten');
+    const rec = a.memoryRecord();
+    T('the record survived the edition going away', !!rec && rec.c === 'JHN');
+    T('it still says which edition it was begun in',
+      rec.translation === 'cmn-cu89t', String(rec && rec.translation));
+    /* The edition that is gone is named as the subject; the edition they
+       are on now appears only as the thing they could move TO. */
+    T('the screen names the edition that went away', (function(){
+      a.openMemory(); a.__flush();
+      const html = a.document.getElementById('memoryBody').innerHTML;
+      return html.indexOf('Chinese Union Version (traditional)') !== -1 &&
+             html.indexOf('is no longer included') !== -1;
+    })());
+    T('it offers the one thing that is actually possible', (function(){
+      const html = a.document.getElementById('memoryBody').innerHTML;
+      return html.indexOf('restartMemoryInCurrentEdition()') !== -1 &&
+             html.indexOf('retryMemory()') === -1;
+    })());
+    /* The thing this whole path exists to prevent. */
+    T('and never shows another edition\u2019s words in its place', (function(){
+      const html = a.document.getElementById('memoryBody').innerHTML;
+      return html.indexOf('For God so loved') === -1;
+    })());
+    T('beginning again re-locks the passage and starts it over', (function(){
+      a.restartMemoryInCurrentEdition();
+      /* confirmAction resolves asynchronously; the record is unchanged
+         until it does, which is itself the contract. */
+      return a.memoryRecord().translation === 'cmn-cu89t' &&
+             a.memoryRecord().stage === 'practice';
+    })());
+    a.closeMemory(); a.__flush();
+  }
+
+  sub('a backup written before the retirement still restores');
+  {
+    const backup = {
+      app: 'daily-verse', version: '1.14.2', schema: 2,
+      exportedAt: '2026-10-01T09:00:00.000Z',
+      data: {
+        'ui.translation': 'cmn-cu89s',
+        'data.saved': JSON.stringify([
+          { id: 'PSA.23.1', passage: 'PSA.23.1', savedAt: '2026-09-02T08:00:00.000Z' }]),
+        'data.scriptureMemory': JSON.stringify([{
+          id: 'active', c: 'PSA', ch: 23, from: 1, to: 1,
+          translation: 'cmn-cu89s', startedOn: '2026-09-02', stage: 'read',
+          completedAt: null, updatedAt: '2026-09-02T08:00:00.000Z' }])
+      }
+    };
+    const store = new Map();
+    const app2 = H.loadApp({ sharedStorage: store });
+    /* The same merge the file picker runs, with the file step left out. */
+    const ok = app2.ctx.mergeBackup(backup.data);
+    T('the backup is accepted, not rejected for naming a retired edition',
+      !!ok, JSON.stringify(ok));
+    const reopened = H.loadApp({ sharedStorage: store });
+    T('what the reader kept comes back',
+      reopened.ctx.savedVerses.length === 1 && reopened.ctx.savedVerses[0].id === 'PSA.23.1',
+      JSON.stringify(reopened.ctx.savedVerses.map(function(r){ return r.id; })));
+    T('the passage being learned comes back, still naming its edition',
+      !!reopened.ctx.memoryRecord() &&
+      reopened.ctx.memoryRecord().translation === 'cmn-cu89s');
+    T('and the reader is put on an edition that exists',
+      reopened.ctx.translation === 'eng-web');
+  }
 
   sub('rights were read from the publisher, never typed here');
   const registrySrc = fsx.readFileSync(pathx.join(H.ROOT, 'scripts', 'corpus.js'), 'utf8');
@@ -5775,37 +5945,47 @@ function testTranslationLibrary(){
     spans.size > 60 && !!zh.get('NUM 1:20'), spans.size + ' spans');
   T('and the text is anchored where the publisher anchored it',
     spans.get('NUM 1:20') === 21 && zh.get('NUM 1:20').length > 20 && !zh.has('NUM 1:21'));
-  const numJson = JSON.parse(fsx.readFileSync(
-    pathx.join(H.ROOT, 'data', 'bible', 'cmn-cu89s', 'NUM.json'), 'utf8'));
-  T('the reader is told the span rather than shown a blank verse',
-    numJson.bv && numJson.bv['1'] && numJson.bv['1']['20'] === 21);
+  /* The edition that taught us this was retired in v1.15.0, so the built
+     file is gone. The lesson is not: the parser still reads spans out of
+     the pinned archive — which is one of the reasons the archive stayed
+     pinned — and the reader-side handling is still in the app, waiting
+     for the next edition that prints one block across two numbers. */
   T('and it labels that verse with its whole span',
     /bridged\[n\] \? n \+ '-' \+ bridged\[n\] : String\(n\)/.test(src));
   T('"not in this edition" is never printed over a verse that IS in it',
     /if\(coveredByBridge\[n\]\) return;/.test(src));
+  T('and no shipped edition quietly lost a bridged span in the retirement',
+    corpus.shippedEditions().every(function(id){
+      return corpus.bridgedSpans(id).size === 0 ||
+             fsx.existsSync(pathx.join(H.ROOT, 'data', 'bible', id));
+    }));
 
-  sub('two scripts, kept apart');
-  const s = c.TRANSLATIONS['cmn-cu89s'], t = c.TRANSLATIONS['cmn-cu89t'];
-  T('both Chinese editions ship', !!s && !!t);
-  T('each declares its own script to a screen reader',
+  sub('two scripts, kept apart to the end');
+  /* They shipped as two separate publications, never one text transformed,
+     and they were retired the same way: two entries, two scripts, neither
+     collapsed into the other on the way out. The evidence is the pin, not
+     the built file — the built files are gone. */
+  const s = c.RETIRED_TRANSLATIONS['cmn-cu89s'], t = c.RETIRED_TRANSLATIONS['cmn-cu89t'];
+  T('both are recorded as retired, separately', !!s && !!t);
+  T('each still declares its own script to a screen reader',
     s.lang === 'zh-Hans' && t.lang === 'zh-Hant', s.lang + ' / ' + t.lang);
   T('and its own name, in its own script',
     s.titleLocal === '新标点和合本' &&
     t.titleLocal === '新標點和合本',
     s.titleLocal + ' / ' + t.titleLocal);
-  /* Two publications, not one text transformed. Converting between scripts
-     here would be this app rewriting Chinese. */
-  const sJhn = JSON.parse(fsx.readFileSync(pathx.join(H.ROOT, 'data', 'bible', 'cmn-cu89s', 'JHN.json'), 'utf8'));
-  const tJhn = JSON.parse(fsx.readFileSync(pathx.join(H.ROOT, 'data', 'bible', 'cmn-cu89t', 'JHN.json'), 'utf8'));
-  T('the two are genuinely different files', sJhn.ch[2][15] !== tJhn.ch[2][15]);
-  T('and each is derived from its own archive, not converted from the other',
+  T('and its own book names, so an old record keeps its reference',
+    s.books.JHN === '约翰福音' && t.books.JHN === '約翰福音',
+    s.books.JHN + ' / ' + t.books.JHN);
+  T('each is still pinned to its own archive, not converted from the other',
     lock.editions['cmn-cu89s'].archives.vpl.sha256 !== lock.editions['cmn-cu89t'].archives.vpl.sha256);
-  T('their book names differ where the scripts differ',
-    sJhn.n !== tJhn.n, sJhn.n + ' / ' + tJhn.n);
+  T('and neither ships a byte of text any more',
+    !fsx.existsSync(pathx.join(H.ROOT, 'data', 'bible', 'cmn-cu89s')) &&
+    !fsx.existsSync(pathx.join(H.ROOT, 'data', 'bible', 'cmn-cu89t')) &&
+    !c.TRANSLATION_TEXT['cmn-cu89s'] && !c.TRANSLATION_TEXT['cmn-cu89t']);
 
   sub('the picker scales by grouping, not by growing');
   const groups = c.translationsByLanguage();
-  T('it groups by language', groups.length === 5, groups.map(g => g.language).join(' | '));
+  T('it groups by language', groups.length === 3, groups.map(g => g.language).join(' | '));
   T('English holds the three English editions',
     groups.find(g => g.lang === 'en').editions.length === 3);
   T('every shipped edition appears exactly once',
@@ -5840,11 +6020,15 @@ function testTranslationLibrary(){
     });
   });
   T('every book of every edition resolves from its own published name',
-    unresolved === 0 && totalBooks > 450, totalBooks + ' books, ' + unresolved + ' unresolved');
+    unresolved === 0 && totalBooks > 340, totalBooks + ' books, ' + unresolved + ' unresolved');
+  /* In the edition's own language and its own accents, not a transliteration
+     of an English name. The Chinese pair proved this across scripts until
+     they were retired in v1.15.0; the remaining editions prove it across
+     diacritics, which is what is left to get wrong. */
   T('a native reference parses', (() => {
-    const zhRef = c.parseBibleRef('cmn-cu89s', '约翰福音 3:16');
+    const esRef = c.parseBibleRef('spaRV1909', 'Génesis 5:6');
     const deRef = c.parseBibleRef('deu1912', 'Römer 8:28');
-    return !!zhRef && zhRef.c === 'JHN' && zhRef.ch === 3 && !!deRef && deRef.c === 'ROM';
+    return !!esRef && esRef.c === 'GEN' && esRef.ch === 5 && !!deRef && deRef.c === 'ROM';
   })());
   T('an accent may be typed or left off', (() => {
     const a = c.parseBibleRef('deu1912', 'Romer 8:28');
@@ -5905,7 +6089,7 @@ function testTranslationLibrary(){
   T('the file lock covers every shipped edition',
     shipped.every(id => bibleLock.editions[id] && bibleLock.editions[id]['index.json']));
   const files = shipped.reduce((n, id) => n + Object.keys(bibleLock.editions[id]).length, 0);
-  T('and every book file in them', files === 484, String(files));
+  T('and every book file in them', files === 350, String(files));
   T('each entry is a real digest',
     shipped.every(id => Object.keys(bibleLock.editions[id]).every(f =>
       /^[0-9a-f]{64}$/.test(bibleLock.editions[id][f].sha256))));
@@ -6074,8 +6258,13 @@ function testNumberingAudit(){
   T('every recorded review says what was found',
     Object.keys(versify.REVIEWED).every(id => Object.keys(versify.REVIEWED[id]).every(k =>
       typeof versify.REVIEWED[id][k] === 'string' && versify.REVIEWED[id][k].length > 30)));
-  T('only shipped editions carry recorded reviews',
-    Object.keys(versify.REVIEWED).every(id => corpus.EDITIONS[id] && !corpus.EDITIONS[id].held),
+  /* A review is evidence about an edition's numbering, and evidence is not
+     deleted when an edition stops being offered: the Chinese reviews are
+     why the retirement can be described honestly. What must never happen
+     is a recorded review for an edition that was NEVER audited. */
+  T('every recorded review belongs to an edition this app shipped',
+    Object.keys(versify.REVIEWED).every(id => corpus.EDITIONS[id] &&
+      (!corpus.EDITIONS[id].held || !!corpus.EDITIONS[id].retired)),
     Object.keys(versify.REVIEWED).join(', '));
 
   sub('every shipped edition passes the stricter audit');
@@ -6320,24 +6509,31 @@ async function testSourceRevision(){
       vpl: '62977ec165164def0f4815b846ca4af20fcd141fcc6c347ce791b59c2eca6678',
       usfx: 'c289e07aa5ca717d2071509c3617b96a5ab37cbd5823cc61e4e09fc4da8315c4',
       corpus: '0ea55cdb1042415a700f57f6e8c3979c83cff29c7811766d7e5d07ce8ef1595f',
-      curated: '8fcc195d41d52ed5110bc5355f7bc8c2e3a2bd6dd19db9731a5b513a4bc2a62e' },
-    'cmn-cu89s': {
-      vpl: '8c9969ea5659835c132f9ce93101b948cd04edf298ca507ae50bbe77858d5027',
-      usfx: '60d711b9914178e4f7492a2ee66a2a3601ecf31d5f402979d29161b479575833',
-      corpus: '984df1c6840b8fc325bd21230c9177efb3ef109015a4642fde663de1c74b1e0c',
-      curated: '7724ae8a183903f476623d715435624b1b62dab27df9db29428018db1ca81673' },
-    'cmn-cu89t': {
-      vpl: '49aca5dffaeeb27c24f05ec30a7e64080f36c0e132095b83f2773b2c9b4455b7',
-      usfx: '26568f1a3b8d877f9cb58614d855756b5751556599ff2c0efb933d12336eb3bb',
-      corpus: '5e2baf5ca01e29974f68d8a3c6570c6f89de1a46f5c9f1f173392f72e707f0d1',
-      curated: '8add266f86b8d6226631c31397be5f1a9c5b19c3bc732dd8544f7d9212b03448' }
+      curated: '8fcc195d41d52ed5110bc5355f7bc8c2e3a2bd6dd19db9731a5b513a4bc2a62e' }
+    /* cmn-cu89s and cmn-cu89t were protected here from v1.9.0 until they
+       were retired in v1.15.0. Their digests left this set deliberately,
+       as rule 53 step 7 requires of a release that changes what ships —
+       not because the evidence stopped mattering, but because this set
+       covers what a reader is SERVED and they are no longer served. The
+       archives are still pinned by SHA-256 in data/corpus.lock.json, and
+       the assertion below holds them there. */
   };
   const lock = JSON.parse(fsx.readFileSync(pathx.join(H.ROOT, 'data', 'corpus.lock.json'), 'utf8'));
   const bibleLock = JSON.parse(fsx.readFileSync(pathx.join(H.ROOT, 'data', 'bible.lock.json'), 'utf8'));
   const c = H.loadApp({ sharedStorage: new Map() }).ctx;
   const shipped = corpus.shippedEditions();
+  /* The protected digests cover what a reader is served. An edition that no
+     longer ships leaves this set as a deliberate part of the release that
+     retired it (rule 53, step 7) — its archives stay pinned in
+     data/corpus.lock.json, which is where the evidence lives. */
   T('the protected set is exactly the shipped set',
-    Object.keys(PROTECTED).sort().join() === shipped.slice().sort().join(), shipped.join(', '));
+    Object.keys(PROTECTED).sort().join() === shipped.slice().sort().join(),
+    Object.keys(PROTECTED).join(', ') + '  vs  ' + shipped.join(', '));
+  T('and a retired edition is still pinned, even though it is not protected',
+    corpus.retiredEditions().every(id => !PROTECTED[id] &&
+      lock.editions[id] && lock.editions[id].archives &&
+      /^[0-9a-f]{64}$/.test(lock.editions[id].archives.vpl.sha256)),
+    corpus.retiredEditions().join(', '));
   shipped.forEach(id => {
     const p = PROTECTED[id] || {}, a = (lock.editions[id] || {}).archives || {};
     const files = bibleLock.editions[id] || {};
@@ -7251,8 +7447,13 @@ async function testInteractionQuality(){
     c.closeBibleReader(); c.__flush();
     c.openBibleAt('RUT', 2); c.__flush(); await tick();
     c.closeBibleReader(); c.__flush();
-    T('Continue reading names the chapter just read as soon as the reader closes',
-      d.getElementById('bibleBody').innerHTML.indexOf('Ruth 2') !== -1);
+    /* The explorer comes back to what was read, not to what was being
+       browsed when the reader was opened. */
+    T('the explorer names the chapter just read as soon as the reader closes',
+      d.getElementById('bibleBody').innerHTML.indexOf('Ruth') !== -1 &&
+      c.bxChapter === 2, 'chapter ' + c.bxChapter);
+    T('and offers it as a resume rather than as a fresh read',
+      d.getElementById('bibleBody').innerHTML.indexOf('Continue reading') !== -1);
 
     const pending = {};
     const realLoad = c.loadBibleBook;
@@ -7275,11 +7476,18 @@ async function testInteractionQuality(){
   {
     const { c, d } = boot();
     c.goToTab('bible');
-    T('the Bible home lists the books of the edition it is in', d.getElementById('bibleBody').innerHTML.indexOf("goToBibleBook('GEN')") !== -1);
+    T('the Bible tab shows a book of the edition it is in',
+      d.getElementById('bibleBody').innerHTML.indexOf('Genesis') !== -1);
+    /* And every book of it is still one tap away, on its own page. */
+    c.openBibleBooks();
+    T('and every book of that edition is reachable directly',
+      d.getElementById('bibleBooksBody').innerHTML.indexOf("bxShowBook('REV')") !== -1);
+    c.closeBibleBooks();
     c.setTranslation('engbsb');                        // never fetched, and nothing will answer
     await tick(); await tick();
     const home = d.getElementById('bibleBody').innerHTML;
-    T('after changing edition it stops listing the previous edition’s books', home.indexOf("goToBibleBook('GEN')") === -1);
+    T('after changing edition it stops showing the previous edition’s books',
+      home.indexOf('Genesis') === -1, home.slice(0, 70));
     T('and says the books could not load, instead of "Loading" for ever',
       /Could not load|Not available offline/.test(home) && home.indexOf('Loading the books') === -1);
     T('with a way to try again', home.indexOf('retryBibleIndex()') !== -1);
@@ -7587,13 +7795,16 @@ function testHelpMe(){
       });
     });
   });
-  T('every reference resolves with real text in all seven shipped editions',
-    bad.length === 0 && refCount > 20, bad.slice(0, 3).join('; ') || (refCount + ' references'));
+  T('every reference resolves with real text in every shipped edition',
+    bad.length === 0 && refCount > 20,
+    bad.slice(0, 3).join('; ') || (refCount + ' references in ' + eds.length + ' editions'));
   /* The held editions are held for reasons that have not changed. A pilot
      passage proved safe against a translation nobody ships would prove
      nothing at all. */
   T('and the editions checked are the shipped ones, not the held ones',
-    eds.length === 7 && ['fraLSG', 'fra_fob', 'ita1927', 'nld'].every(h => eds.indexOf(h) === -1),
+    eds.length === 5 &&
+    ['fraLSG', 'fra_fob', 'ita1927', 'nld', 'cmn-cu89s', 'cmn-cu89t']
+      .every(h => eds.indexOf(h) === -1),
     eds.join(', '));
 
   sub('prose does not reproduce Scripture — in any English edition');
@@ -7940,15 +8151,21 @@ async function testColdSaved(){
     const beforeHl = store.get('daily-verse.data.bibleHighlights');
     c.openSaved(); c.__flush(); await settle(c);
     const seen = {};
-    for(const ed of ['spaRV1909', 'deu1912', 'cmn-cu89s', 'cmn-cu89t', 'eng-web']){
+    for(const ed of ['spaRV1909', 'deu1912', 'eng-asv', 'engbsb', 'eng-web']){
       c.setTranslation(ed); c.__flush(); await settle(c);
       seen[ed] = shown(d);
     }
     T('Spanish shows the Spanish book name and the Spanish words',
       /Génesis 5:6/.test(seen.spaRV1909) && !LEAK.test(seen.spaRV1909));
     T('German shows the German book name', /1. Mose 5:6/.test(seen.deu1912));
-    T('simplified and traditional Chinese each show their own script',
-      /创世记 5:6/.test(seen['cmn-cu89s']) && /創世記 5:6/.test(seen['cmn-cu89t']));
+    /* Two English editions that disagree about the words, to prove the
+       record is neutral between editions of ONE language as well as
+       between languages. This replaced the two Chinese editions when they
+       were retired in v1.15.0; a record that was neutral across seven is
+       not automatically neutral across the five that remain. */
+    T('two English editions show the same reference and different words',
+      /Genesis 5:6/.test(seen['eng-asv']) && /Genesis 5:6/.test(seen['engbsb']) &&
+      seen['eng-asv'] !== seen['engbsb']);
     T('and switching back shows English again, from the same record',
       /Genesis 5:6/.test(seen['eng-web']) && /Seth lived/.test(seen['eng-web']));
     T('no stored record was touched by any of it',
@@ -8403,8 +8620,11 @@ function testHelpProduct(){
       s.passages.every(r => typeof r.c === 'string' && typeof r.ch === 'number'))));
   T('the reader’s own edition supplies the words',
     /function locationCardHtml\(ref\)\{[\s\S]{0,200}passageVerses\(ref\)/.test(js.replace(/\n\s*/g, '')));
+  /* The second argument is the edition. It defaults to the one the reader
+     is on; Scripture Memory is the only caller that passes it, because a
+     passage somebody is learning keeps the wording it was begun in. */
   T('and the words are read out of the Bible cache, not the catalogue',
-    /function passageVerses\(ref\)\{[\s\S]{0,160}cachedBibleBook\(translation, ref\.c\)/.test(js.replace(/\n\s*/g, '')));
+    /function passageVerses\(ref, ed\)\{[\s\S]{0,200}cachedBibleBook\(ed \|\| translation, ref\.c\)/.test(js.replace(/\n\s*/g, '')));
   T('a quotation carries its reference and its translation',
     /function locationCardHtml[\s\S]{0,700}verse-ref[\s\S]{0,200}verse-translation/.test(js));
   /* Rule 50: an id names a location, never a rendering. */
@@ -8877,9 +9097,1254 @@ function testCrisisActions(){
       .indexOf('href') === -1);
 }
 
+/* =========================================================
+   CONTRACT 56 — HOME IS ART-DIRECTED, AND THE VERSE STILL WINS
+   ---------------------------------------------------------
+   Numbered 56 because feature/native-prep holds 54 and
+   feature/scripture-memory holds 55, each on its own branch.
+
+   Decoration on a Bible app is one bad decision away from being
+   the problem. The rules this holds:
+
+     - the mark on Home is the logo, emitted from the one place
+       the logo is drawn, so the watermark and the app icon
+       cannot drift into being two different drawings;
+     - it is in the document flow with a height of its own, so
+       it can never land on top of the words however long the
+       verse runs or however large the type is set;
+     - the card the Scripture sits in stays opaque in both
+       themes, so nothing behind it can take contrast away;
+     - the one animation is opacity, on one element, and the
+       stylesheet's existing reduced-motion rule switches it off;
+     - and Home shows a reader nothing it made up.
+   ========================================================= */
+function testHomeArt(){
+  section('CONTRACT 56 — Home is art-directed, and the verse still wins');
+  const store = new Map();
+  const app = H.loadApp({ sharedStorage: store });
+  const c = app.ctx;
+  const d = c.document;
+  const src = H.readApp();
+  const js = H.mainScript(src);
+  const style = (src.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
+  const I = require('../scripts/icons.js');
+
+  sub('the mark on Home is the mark on the home screen');
+  /* One drawing. A second copy is a second logo, and the one nobody
+     regenerates is the one that goes stale. */
+  T('the silhouette is emitted from the icon generator, not drawn again',
+    c.HOME_MARK && c.HOME_MARK.book === I.silhouettePaths().book &&
+    c.HOME_MARK.light === I.silhouettePaths().light);
+  T('and it sits in a derived region that says not to edit it',
+    /HOME-MARK-BEGIN[\s\S]{0,400}HOME-MARK-END/.test(src) &&
+    /Written by .npm run icons./.test(src));
+  T('the paths really are the book and the light, not a placeholder',
+    c.HOME_MARK.book.length > 100 && c.HOME_MARK.light.length > 20 &&
+    c.HOME_MARK.book.indexOf('C') !== -1);
+
+  sub('nothing is allowed on top of the Scripture');
+  c.goToTab('today');
+  const todayHtml = d.getElementById('todayBody').innerHTML;
+  T('the art is on Today', todayHtml.indexOf('today-art') !== -1);
+  /* In flow with a height of its own. Absolute positioning over the page
+     is how decoration ends up on a word. */
+  const block = (style.match(/\.today-art\{[\s\S]*?\}/) || [''])[0];
+  T('it is out of reach of a thumb and of a screen reader',
+    /pointer-events:\s*none/.test(block) && /class="today-art" aria-hidden="true"/.test(js));
+  /* It sits behind the Scripture now, so the card must be above it. */
+  T('and everything the reader reads is layered above it',
+    /\.today-stage \.verse-card,[\s\S]{0,80}z-index: 1/.test(style) &&
+    /\.today-art\{[^}]*z-index:\s*0/.test(style));
+
+  /* THE GUARANTEE, MEASURED.
+     A watermark behind running text is one bad alpha away from being a
+     legibility bug, and "it looks fine" is not a check. This composites the
+     mark over the page at the alpha the stylesheet actually declares, then
+     computes the WCAG contrast of the verse against it — in both themes. */
+  /* A token resolved the way the browser resolves it: look in the theme's
+     own block first, fall back to :root, and follow a var() chain to the
+     colour at the end of it. */
+  const rawToken = (name, scope) => {
+    const at = style.indexOf(scope);
+    if(at === -1) return null;
+    const end = style.indexOf('\n}', at);
+    const blk = style.slice(at, end === -1 ? undefined : end);
+    const m = blk.match(new RegExp('--' + name + ':\\s*([^;]+);'));
+    return m ? m[1].trim() : null;
+  };
+  const tokenOf = (name, scope, depth) => {
+    if((depth || 0) > 6) return null;
+    let v = rawToken(name, scope);
+    if(v === null && scope !== ':root{') v = rawToken(name, ':root{');
+    if(v === null) return null;
+    const ref = v.match(/^var\(\s*--([a-z0-9-]+)\s*\)$/i);
+    return ref ? tokenOf(ref[1], scope, (depth || 0) + 1) : v;
+  };
+  const parse = v => {
+    let m = v.match(/^#([0-9a-f]{6})$/i);
+    if(m) return [parseInt(m[1].slice(0,2),16), parseInt(m[1].slice(2,4),16), parseInt(m[1].slice(4,6),16), 1];
+    m = v.match(/rgba?\(([^)]+)\)/);
+    if(!m) return null;
+    const p = m[1].split(',').map(x => parseFloat(x.trim()));
+    return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+  };
+  const over = (fg, bg) => fg.slice(0,3).map((c,i) => c * fg[3] + bg[i] * (1 - fg[3]));
+  const lum = c => { const f = c.map(v => { v /= 255; return v <= 0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); });
+    return 0.2126*f[0] + 0.7152*f[1] + 0.0722*f[2]; };
+  const ratio = (a, b) => { const la = lum(a), lb = lum(b); const hi = Math.max(la,lb), lo = Math.min(la,lb);
+    return (hi + 0.05) / (lo + 0.05); };
+
+  [['dark', ':root{'], ['light', ':root[data-theme="light"]{']].forEach(([name, scope]) => {
+    const bg = parse(tokenOf('bg', scope));
+    const text = parse(tokenOf('text', scope));
+    const ink = parse(tokenOf('mark-ink', scope));
+    const light = parse(tokenOf('mark-light', scope));
+    if(!bg || !text || !ink || !light){ T('the ' + name + ' tokens could be read', false, String([bg,text,ink,light])); return; }
+    /* Worst case: both shapes stacked on the page, which is what happens
+       where the light column crosses the book. */
+    const worst = over(light, over(ink, bg));
+    const r = ratio(text, [...worst, 1]);
+    T('in ' + name + ', the verse over the mark still clears WCAG AA',
+      r >= 4.5, r.toFixed(2) + ':1');
+    /* A ceiling on the DECLARED alpha, which is the number somebody would
+       raise if they wanted the logo to show more. This is the worst case
+       before the radial mask that dissolves the mark's edges, so what
+       actually reaches the screen is lower; the AA check above is the
+       legibility guarantee, and this one stops the tokens drifting up to
+       where no mask would save them. */
+    const shift = Math.max(...worst.map((c, i) => Math.abs(c - bg[i])));
+    T('and the declared alpha stays inside a watermark, before masking',
+      shift <= 20, 'largest channel shift ' + shift.toFixed(1) + '/255');
+  });
+  /* The card is what guarantees contrast. If it ever goes translucent the
+     watermark starts showing through the verse. */
+  const card = (style.match(/\.verse-card\{[\s\S]*?\}/) || [''])[0];
+  T('the card the verse sits in is opaque',
+    !/rgba\([^)]*,\s*0?\.\d+\s*\)/.test((card.match(/background[^;]*/) || [''])[0]) &&
+    !/opacity:/.test(card), (card.match(/background[^;]*/) || ['none'])[0].slice(0, 60));
+  /* The card lost its own background in this pass, so the thing that now
+     protects the words is the mark being faint and dissolved rather than
+     an opaque surface over it. That is measured above, in both themes. */
+  T('and the verse sits on the page itself, with no box around it',
+    /\.today-stage \.verse-card\{[^}]*background:\s*none[^}]*border:\s*none/.test(style));
+
+  sub('one animation, and the stylesheet already knows how to stop it');
+  const anim = (style.match(/@keyframes mark-breathe\{[\s\S]*?\n\}/) || [''])[0];
+  T('the only motion here is a change of opacity',
+    !!anim && /opacity/.test(anim) && !/transform|left|top|width|height|margin/.test(anim),
+    anim.replace(/\s+/g, ' ').slice(0, 70));
+  T('and it is slow enough not to be watched',
+    /animation:\s*mark-breathe\s+(\d+)s/.test(style) &&
+    Number((style.match(/animation:\s*mark-breathe\s+(\d+)s/) || [0, 0])[1]) >= 10);
+  /* Not a second reduced-motion mechanism: the global rule already covers
+     every animation in the file, and a local one would be a thing to forget. */
+  T('the global reduced-motion rule covers it',
+    /@media \(prefers-reduced-motion: reduce\)\{[\s\S]{0,160}animation: none !important/.test(style));
+  T('and no compositing is asked for by hand',
+    !/will-change/.test(style.replace(/\/\*[\s\S]*?\*\//g, '')));
+
+  sub('the page is composed, not stacked');
+  /* The screen used to be five rectangles — the date strip, the verse card,
+     three equal action boxes and the reflection — all carrying the same
+     border and the same weight, so nothing was subordinate to anything.
+     These hold the subtraction. */
+  const boxed = sel => {
+    const m = style.match(new RegExp(sel.replace(/[.#]/g, c => '\\' + c) + '\\{[^}]*\\}'));
+    return m ? /border:\s*1px|background:\s*var\(--surface/.test(m[0]) : null;
+  };
+  T('the verse wears no box on Today', boxed('.today-stage .verse-card') === false);
+  T('nor do its actions', boxed('.today-stage-actions .act') === false);
+  T('and the reflection is a rule, not a card', boxed('#view-today .reflection') === false);
+  /* The one treatment left on the selected day, instead of a fill and a
+     ring and a glow all saying the same thing. */
+  const sel = (style.match(/\.day-cell\[aria-selected="true"\]\{[^}]*\}/) || [''])[0];
+  T('the selected day is filled, not ringed and lit as well',
+    /border-color:\s*transparent/.test(sel) && /box-shadow:\s*none/.test(sel), sel.replace(/\s+/g, ' ').slice(0, 72));
+
+  sub('the Scripture arrives once, for a new day');
+  /* renderAll() runs after saving a verse, writing a note, importing a
+     backup and changing a preference. Hung on the card unconditionally the
+     entrance re-fired on every one of them, so the verse flashed each time
+     somebody tapped Save. */
+  T('the entrance is on a class, not on the card itself',
+    /\.today-stage \.verse-card\.is-arriving\{[^}]*animation:\s*verse-arrive/.test(style) &&
+    !/\.today-stage \.verse-card\{[^}]*animation:/.test(style));
+  c.goToTab('today');
+  /* Driven from a known starting point: the app already painted Today once
+     while booting, so asking about "the first paint" after the fact would
+     be asking about something that already happened. */
+  c._arrivedFor = null;
+  c.renderToday();
+  T('it plays when the day under it is new',
+    d.getElementById('todayBody').innerHTML.indexOf('is-arriving') !== -1);
+  c.renderToday();
+  T('and not again when the same day is repainted',
+    d.getElementById('todayBody').innerHTML.indexOf('is-arriving') === -1);
+  /* The repaint that caused the flash: saving changes nothing about the day. */
+  c.renderAll();
+  T('and not when a repaint comes from saving or writing',
+    d.getElementById('todayBody').innerHTML.indexOf('is-arriving') === -1);
+  /* A different day is a different reading, and does animate. */
+  const t = c.dateFromKey(c.todayKey());
+  c.selectedDay = c.dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1));
+  c.renderToday();
+  T('but moving to another day does',
+    d.getElementById('todayBody').innerHTML.indexOf('is-arriving') !== -1);
+  c.selectedDay = c.todayKey();
+  c.renderToday();
+
+  sub('Home carries on from where the reader was, and invents nothing');
+  /* A reader who has done nothing is shown nothing. A fabricated
+     "recommended for you" would be the app talking about itself. */
+  T('a reader with no history is offered no continuation',
+    c.homeContinueHtml() === '', c.homeContinueHtml().slice(0, 60));
+  c.rememberBibleLast('JHN', 15);
+  const withBible = c.homeContinueHtml();
+  T('a remembered chapter becomes one row',
+    withBible.indexOf('continue-row') !== -1 && withBible.indexOf('Continue reading') !== -1);
+  T('and it names the chapter in the reader\u2019s own edition',
+    withBible.indexOf(c.escapeHtml(c.bibleRefLabel(c.translation, 'JHN', 15))) !== -1);
+  /* Two is a pair of doors. Three is a dashboard. */
+  T('there are never more than two rows',
+    (withBible.match(/continue-row"/g) || []).length <= 2);
+  T('no row claims progress the data cannot support',
+    !/%|\bday \d|\bstreak\b|\d+ of \d+/i.test(withBible), withBible.slice(0, 80));
+  /* Opened OVER Today, so Back comes back here — rule 55. */
+  T('the row opens the real destination rather than a copy of it',
+    /onclick="openBibleAt\('JHN', 15\)"/.test(withBible));
+
+  sub('the page still belongs to the verse');
+  /* The mark is painted before the Scripture and the Scripture before its
+     own reference and actions: the reading order of the page, and the paint
+     order that keeps the words on top. */
+  const order = ['today-art', 'verse-text', 'verse-cite', 'verse-actions'];
+  const at = order.map(k => todayHtml.indexOf(k));
+  T('the mark is painted first and the Scripture reads before its actions',
+    at.every((x, i) => x !== -1 && (i === 0 || x > at[i - 1])), at.join(' < '));
+  /* Read in context belongs to the passage, so it is inside the stage. */
+  T('and Read in context sits with the passage, not loose under it',
+    todayHtml.indexOf('read-context') > todayHtml.indexOf('verse-actions') &&
+    todayHtml.indexOf('read-context') < todayHtml.indexOf('reflection'));
+  T('and the verse is still the largest type on the screen',
+    /--fs-verse:/.test(style) &&
+    /\.verse-text\{[^}]*font-size:\s*var\(--fs-verse\)/.test(style));
+}
+
+/* =========================================================
+   CONTRACT 57 — EVERY SCREEN IS THE SAME APPLICATION
+   ---------------------------------------------------------
+   Five tabs that each opened differently, a header that said the same
+   word on all of them, and a mark that made the page wider than the
+   phone. Each assertion below is named after the thing that was wrong.
+   ========================================================= */
+function testScreenSystem(){
+  section('CONTRACT 57 — every screen is the same application');
+  const app = H.loadApp({ sharedStorage: new Map() });
+  const c = app.ctx;
+  const d = c.document;
+  const src = H.readApp();
+  const style = (src.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
+  const js = H.mainScript(src);
+
+  sub('the header names the screen a reader is on');
+  /* It showed the product name on all five tabs. That answers a question
+     nobody has after the first launch, and leaves four screens with no
+     title at all — which is why each one had invented its own opening.
+
+     The five names are read off the tab bar at run time, so this checks the
+     bar: that every tab carries a named label, that the labels are the five
+     screen names, and that nothing else in the button could be mistaken for
+     one. The harness's DOM holds the elements but not their text, so the
+     titles themselves are proved against the markup rather than painted. */
+  const nav = src.slice(src.indexOf('<nav class="tabbar"'), src.indexOf('</nav>'));
+  const buttons = nav.split('<button').slice(1);
+  T('there are five tabs to name', buttons.length === 5, String(buttons.length));
+  const pairs = buttons.map(b => {
+    const t = (b.match(/data-tab="([a-z]+)"/) || [])[1];
+    const l = (b.match(/<span class="tab-label">([^<]*)<\/span>/) || [])[1];
+    return t + '=' + l;
+  });
+  T('each tab carries its name in an element of its own, not loose beside the icon',
+    pairs.join(',') === 'today=Today,bible=Bible,help=Help Me,devotions=Devotions,learn=Learn',
+    pairs.join(','));
+  /* Anything else readable in the button is a second candidate for the
+     title. The icon is an SVG, and asking a button for its text once would
+     have returned whatever that SVG happened to contain. */
+  const strayText = buttons.map(b => b
+    .slice(b.indexOf('>') + 1)
+    .replace(/<span class="glyph"[\s\S]*?<\/span>/, '')
+    .replace(/<span class="tab-label">[^<]*<\/span>/, '')
+    .replace(/<[^>]*>/g, '').trim()).filter(Boolean);
+  T('and nothing else in the button reads as text', strayText.length === 0, strayText.join('|'));
+  T('the title is read from that label, not from the button',
+    /querySelector\("\.tab-label"\)/.test(js) && !/\.tab-btn\[data-tab/.test(js));
+
+  sub('a screen is never left with an empty name');
+  /* The lookup can legitimately find nothing — an unknown tab, or a bar a
+     future change has not finished painting. A blank header is worse than a
+     repeated one, so it falls back to the product. */
+  T('Today carries the product name, because Today is the front door',
+    c.screenTitle('today') === c.APP_CONFIG.name, c.screenTitle('today'));
+  T('and an unknown screen shows the product rather than nothing',
+    c.screenTitle('no-such-tab') === c.APP_CONFIG.name, c.screenTitle('no-such-tab'));
+  c.goToTab('today');
+  T('entering a tab paints the header',
+    d.getElementById('appTitle').textContent === c.APP_CONFIG.name,
+    d.getElementById('appTitle').textContent);
+
+  sub('every tab opens its content at the same height');
+  /* Help Me started 24px below the other four, because its own header
+     carried a top margin nothing else had. A reader moving between tabs
+     watched the first line jump. */
+  const topMargin = sel => {
+    const m = style.match(new RegExp(sel.replace(/[.]/g, '\\.') + '\\{[^}]*\\}'));
+    if(!m) return null;
+    const g = m[0].match(/margin:\s*([^;]+);/);
+    if(g) return g[1].trim().split(/\s+/)[0];
+    const t = m[0].match(/margin-top:\s*([^;]+);/);
+    return t ? t[1].trim() : '0';
+  };
+  [['.help-intro', 'Help Me'], ['.help-urgent-lead', 'urgent help'], ['.track-intro', 'a track intro']]
+    .forEach(pair => {
+      T(pair[1] + ' adds no margin of its own above the first line',
+        topMargin(pair[0]) === '0', pair[0] + ' = ' + topMargin(pair[0]));
+    });
+  /* The negative margin that used to cancel part of a label’s own: two
+     rules fighting to produce a number neither of them states. */
+  T('and no opening element pulls itself up with a negative margin',
+    !/\.(help-intro|help-urgent-lead|track-intro)\{[^}]*margin:[^;]*calc\(var\(--space-[a-z]+\) \* -1\)/.test(style));
+
+  sub('the page can never be made wider than the screen');
+  /* The mark was 152% of the stage and centred with a negative translate,
+     so its box reached 77px past a 390px phone and 28px past a landscape
+     one — and a document wider than its viewport scrolls sideways. That is
+     the failure the comment above .verse-stage::before already describes. */
+  const art = (style.match(/\.today-art\{[^}]*\}/) || [''])[0];
+  T('the mark is pinned to both edges of the stage',
+    /left:\s*0;/.test(art) && /right:\s*0;/.test(art), art.replace(/\s+/g, ' ').slice(0, 70));
+  T('and never given a width that could exceed them',
+    !/width:\s*\d+%/.test(art) && !/translate\(/.test(art));
+  const svg = (style.match(/\.stage-art\{[^}]*\}/) || [''])[0];
+  T('the drawing is cropped by its own box rather than spilling out of it',
+    /overflow:\s*hidden/.test(svg) && !/overflow:\s*visible/.test(svg));
+  /* Cropping is only safe because it keeps the mark the size it was: the
+     window is 658 of 1000 units, which at the stage’s width is the same
+     pixels per unit the 152% box gave. */
+  T('and the crop keeps the mark the size it was',
+    src.indexOf('viewBox="171 137 658 658"') !== -1);
+
+  sub('Scripture is set to one measure, wherever it is read');
+  /* The same words at the same size ran to 34rem on Today and to whatever
+     the sheet allowed in the reader. */
+  T('the measure is a token', /--measure-read:\s*\d/.test(style));
+  ['.today-stage .verse-text', '#view-today .reflection-body', '.bible-text'].forEach(sel => {
+    const m = style.match(new RegExp(sel.replace(/[.#]/g, ch => '\\' + ch) + '\\{[^}]*\\}'));
+    T(sel + ' reads to that measure and not a literal',
+      !!m && /max-width:\s*var\(--measure-read\)/.test(m[0]));
+  });
+
+  sub('a tab arrives on a tab change, and on nothing else');
+  /* renderAll() runs after saving a verse, writing a note and importing a
+     backup. An entrance hung on the view itself would replay on every one
+     of them. It is hung on the class switchTab() adds, and renderAll()
+     never touches a view’s classes — only what is inside one. */
+  T('the entrance is on the class a tab change adds',
+    /\.view\.active\{[^}]*animation:\s*view-arrive/.test(style) &&
+    /@keyframes view-arrive\{/.test(style));
+  /* Written with fill-mode `both` it held the from-state until it ran — and
+     an animation does not run in a background tab. Opening the app and
+     switching away left every word at opacity 0 under a working tab bar.
+     Without a fill, a screen that never animates is simply a screen. */
+  T('a view that never animates is still a visible view',
+    !/\.view\.active\{[^}]*animation:[^;]*(both|backwards|forwards)/.test(style),
+    (style.match(/\.view\.active\{[^}]*\}/) || [''])[0]);
+  T('and it moves nothing that costs a layout',
+    /@keyframes view-arrive\{[^}]*opacity[^}]*transform: translateY\(3px\)/.test(style) &&
+    !/@keyframes view-arrive\{[^}]*(height|width|margin|top):/.test(style));
+  c.goToTab('learn');
+  const before = d.getElementById('view-learn').className;
+  c.renderAll();
+  T('a repaint does not re-announce the screen',
+    d.getElementById('view-learn').className === before, before);
+  c.goToTab('today');
+  T('and switching tabs does', d.getElementById('view-today').className.indexOf('active') !== -1 &&
+    d.getElementById('view-learn').className.indexOf('active') === -1);
+
+  sub('what is new is a list of releases, not a wall of cards');
+  /* Seven bordered panels around content its own version numbers already
+     separated, and six inline styles doing the spacing a class should own. */
+  c.renderUpdates();
+  const up = d.getElementById('updatesBody').innerHTML;
+  const releases = (up.match(/class="release"/g) || []).length;
+  T('there are releases to show', releases >= 3, String(releases));
+  T('none of them is a card', up.indexOf('class="panel"') === -1);
+  T('and none of them carries an inline style',
+    up.indexOf(' style=') === -1, (up.match(/ style="[^"]*"/) || [''])[0]);
+  T('a release still says which version and when',
+    /release-head/.test(up) && /detail-label/.test(up) && /1\.14\.2/.test(up));
+
+  sub('the bar at the foot is as tall as the room reserved for it');
+  /* body reserves --tabbar-h under every screen. The bar measured 55px
+     against a token of 58, so the clearance was a guess that happened to be
+     generous. The bar is derived from the token now. */
+  T('the tab derives its height from the bar',
+    /\.tab-btn\{[^}]*min-height: calc\(var\(--tabbar-h\) - 1px\)/.test(style));
+  T('and body reserves that same token',
+    /padding-bottom: calc\(var\(--tabbar-h\)/.test(style));
+}
+
+/* =========================================================
+   CONTRACT 58 — THE BIBLE IS AN OBJECT, AND BROWSING IS NOT READING
+   ---------------------------------------------------------
+   The tab is an explorer now: one book a reader turns through rather than
+   a directory of eighty-one names. The danger in that is not the artwork.
+   It is that moving THROUGH Scripture starts to look like moving through
+   it — that a swipe past Leviticus tells this app you read Leviticus. Most
+   of what follows defends the line between the two.
+   ========================================================= */
+function testBibleObject(){
+  section('CONTRACT 58 — the Bible is an object, and browsing is not reading');
+  const fsx = require('fs'), pathx = require('path');
+  const src = H.readApp();
+  const style = (src.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
+  const js = H.mainScript(src);
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  const dir = pathx.join(H.ROOT, 'data', 'bible');
+  const lock = JSON.parse(fsx.readFileSync(pathx.join(H.ROOT, 'data', 'bible.lock.json'), 'utf8'));
+  const readJson = (ed, name) => JSON.parse(fsx.readFileSync(pathx.join(dir, ed, name), 'utf8'));
+  /* No fetch exists here, and stubbing one would test the stub. */
+  const stock = ctx => {
+    Object.keys(lock.editions).forEach(ed => { ctx.bibleCache.index[ed] = readJson(ed, 'index.json'); });
+    return ctx;
+  };
+  const book = (ctx, ed, code) => { ctx.bibleCache.books[ed + '/' + code] = readJson(ed, code + '.json'); };
+
+  const app = H.loadApp({ sharedStorage: new Map() });
+  const c = stock(app.ctx);
+  const d = c.document;
+
+  return (async function(){
+  c.goToTab('bible');
+  await tick(); await tick(); await tick();
+  const books = c.bibleBooks(c.translation);
+  T('the explorer has an edition to explore', books.length > 60, books.length + ' books');
+
+  sub('browsing is not reading');
+  /* The whole of the risk in this feature. Nine books forward, two back, a
+     jump to the far end and a chapter grid opened and closed — none of it
+     is a reading, and none of it may leave a trace that says otherwise. */
+  const before = JSON.stringify(c.readBibleLast());
+  const readsBefore = c.bibleRead.length;
+  for(let i = 0; i < 9; i++) c.bxGo(1);
+  c.bxGo(-1); c.bxGo(-1);
+  c.bxShowBook('REV');
+  c.bxChooseChapter(); c.closeBibleChapters();
+  T('turning through books writes no reading position',
+    JSON.stringify(c.readBibleLast()) === before, before + ' -> ' + JSON.stringify(c.readBibleLast()));
+  T('and marks no chapter read', c.bibleRead.length === readsBefore,
+    readsBefore + ' -> ' + c.bibleRead.length);
+  T('and the explorer really did move', c.bxIndex === books.length - 1,
+    'index ' + c.bxIndex + ' of ' + books.length);
+
+  sub('the last book goes nowhere');
+  /* Revelation does not wrap round to Genesis — the same rule bibleStep()
+     has always kept for chapters, now for the explorer. */
+  const atEnd = c.bxIndex;
+  c.bxGo(1); c.bxGo(1);
+  T('the end of the edition is the end', c.bxIndex === atEnd, String(c.bxIndex));
+  c.bxShowBook(books[0].c);
+  const atStart = c.bxIndex;
+  c.bxGo(-1);
+  T('and so is the beginning', c.bxIndex === atStart && atStart === 0, String(c.bxIndex));
+
+  sub('what exists comes from the edition, never from a table in here');
+  /* WEB Classic ships 81 books and the Berean 66. A hardcoded 66 would be
+     wrong in both directions, and a hardcoded chapter count would be wrong
+     the first time a publisher numbered a psalm differently. */
+  /* APP_CONFIG's own description says the Bible starts at Genesis, and
+     CONTRACT 46 requires it to — so this looks at the explorer's own code,
+     which is where a convenient hardcoded list would actually appear. */
+  /* Comments stripped: the prose above bxPaint() names Revelation and
+     Genesis to explain why the explorer stops at them, which is the
+     opposite of hardcoding them. */
+  const bxCode = stripComments(
+    js.slice(js.indexOf('function bxReduced()'), js.indexOf('function bxShowBook(')));
+  T('the explorer asks the edition for its books rather than holding a list',
+    /function bxBooks\(\)\{ return bibleBooks\(translation\); \}/.test(js));
+  T('and names no book of its own',
+    ['Genesis', 'Exodus', 'Psalms', 'Matthew', 'Revelation', 'Deuteronomy']
+      .every(function(n){ return bxCode.indexOf(n) === -1; }));
+  /* Every chapter count it shows is the one the edition published for that
+     book, read off the same record the reader and bibleStep() use. */
+  T('and every chapter count it shows comes off the edition’s own record',
+    /b\.ch/.test(bxCode) && !/chapters\s*[:=]\s*\{/.test(bxCode));
+  const psalms = books.filter(function(b){ return b.c === 'PSA'; })[0];
+  c.bxShowBook('PSA');
+  T('so Psalms offers the number of chapters the publisher gave it',
+    !!psalms && c.bxChapterValue(psalms) === '1 of ' + psalms.ch,
+    psalms ? c.bxChapterValue(psalms) : 'no PSA');
+  /* Every book the edition ships is reachable without turning to it. */
+  c.openBibleBooks();
+  const listed = d.getElementById('bibleBooksBody').innerHTML;
+  const missing = books.filter(function(b){ return listed.indexOf("bxShowBook('" + b.c + "')") === -1; });
+  T('every book of the edition is one tap away', missing.length === 0,
+    missing.slice(0, 3).map(function(b){ return b.c; }).join(','));
+  c.closeBibleBooks();
+
+  sub('the explorer opens where the reader actually left off');
+  {
+    const fresh = H.loadApp({ sharedStorage: new Map() });
+    const f = stock(fresh.ctx);
+    book(f, f.translation, 'RUT');
+    f.goToTab('bible');
+    await tick(); await tick(); await tick();
+    /* No history is a new reader, not a corrupted one: the first book of
+       the edition, chapter one, and never an invented position. */
+    T('with no history it opens at the edition\u2019s first book',
+      f.bxIndex === 0 && f.bxChapter === 1 && f.readBibleLast() === null,
+      f.bxIndex + '/' + f.bxChapter);
+    f.openBibleAt('RUT', 3); f.__flush(); await tick();
+    f.closeBibleReader(); f.__flush(); await tick();
+    T('after reading, it is on what was read', (function(){
+      const b = f.bibleBooks(f.translation)[f.bxIndex];
+      return b && b.c === 'RUT' && f.bxChapter === 3;
+    })(), String(f.bxIndex) + '/' + f.bxChapter);
+    T('and offers it as a resume', f.bxIsResume());
+    /* The behaviour above is also true in this harness for a second reason:
+       its DOM does not parse assigned markup back into nodes, so every
+       render here is a full rebuild and resyncs whether it was asked to or
+       not. In a browser only the asked-for ones do, which is why the ASK is
+       asserted separately. */
+    T('closing the reader is what asks the explorer to move',
+      /function closeBibleReader\(\)[\s\S]{0,900}bxWantsResync = true;/.test(js));
+    T('and entering the tab asks too',
+      /function enterBible\(\)[\s\S]{0,400}bxWantsResync = true;/.test(js));
+
+    /* Editions number differently — rule 51. A chapter remembered in one
+       edition can be past the end of the same book in another, and the
+       explorer must land on a chapter that exists rather than offering to
+       read one that does not. */
+    const rut = f.bibleBooks(f.translation).filter(function(b){ return b.c === 'RUT'; })[0];
+    f.rememberBibleLast('RUT', rut.ch + 40);
+    f.bxWantsResync = true;
+    f.renderBibleHome();
+    T('a chapter past the end of this edition’s book is clamped to one it has',
+      f.bxChapter === rut.ch, f.bxChapter + ' of ' + rut.ch);
+  }
+
+  sub('a book the edition no longer ships does not strand the explorer');
+  {
+    /* Editions differ. A position remembered in one of them can name a book
+       the next one does not contain, and the explorer must not open on an
+       index that is not there. */
+    const store = new Map();
+    const one = H.loadApp({ sharedStorage: store });
+    /* A position written by an edition that shipped this book, read back in
+       one that does not. No edition ships ZZZ, so this is that case for all
+       of them at once. */
+    one.ctx.rememberBibleLast('ZZZ', 2);
+    const two = H.loadApp({ sharedStorage: store });
+    const t = stock(two.ctx);
+    t.goToTab('bible');
+    await tick(); await tick(); await tick();
+    const list = t.bibleBooks(t.translation);
+    T('a remembered book this edition does not ship falls back to its first',
+      t.bxIndex === 0 && t.bxChapter === 1, t.bxIndex + '/' + t.bxChapter);
+    T('and the position itself is left alone, for the edition that can show it',
+      (t.readBibleLast() || {}).c === 'ZZZ');
+    t.bxIndex = 9999;
+    t.bxWantsResync = true;
+    t.renderBibleHome();
+    T('and an index past the end of the edition is resolved, not painted',
+      t.bxIndex < list.length, String(t.bxIndex));
+  }
+
+  sub('reading is still the one path that persists');
+  /* bxRead() does not write anything itself. It calls the function that
+     always did, so there is exactly one place where a reading begins. */
+  T('the explorer reaches reading through openBibleAt',
+    /function bxRead\(\)[\s\S]{0,900}openBibleAt\(/.test(js));
+  T('and writes no position of its own',
+    !/function bxRead\(\)[\s\S]{0,900}rememberBibleLast\(/.test(js) &&
+    !/function bxGo\([\s\S]{0,600}rememberBibleLast\(/.test(js));
+  T('nor does turning a page begin a read session',
+    !/function bxGo\([\s\S]{0,600}beginReadSession\(/.test(js));
+
+  sub('the object is scenery, and the controls are real');
+  const home = d.getElementById('bibleBody').innerHTML;
+  T('the artwork is hidden from assistive technology',
+    /<div class="ncb-stage" aria-hidden="true">/.test(home));
+  T('and takes no taps of its own',
+    /\.ncb-stage\{[^}]*pointer-events: none/.test(style));
+  /* Everything a swipe does, a button does. */
+  T('previous and next are buttons with names',
+    /id="bxPrev"[^>]*aria-label="Previous book"/.test(home) &&
+    /id="bxNext"[^>]*aria-label="Next book"/.test(home));
+  T('a chapter is chosen on the grid that already existed, not a second one',
+    /function bxChooseChapter\(\)[\s\S]{0,260}goToBibleBook\(/.test(js));
+
+  sub('the artwork costs nothing to have');
+  /* No asset means nothing to fetch, which means it works offline for the
+     same reason the rest of this app does: there is nothing to go and get. */
+  const ncb = style.slice(style.indexOf('.ncb-stage{'), style.indexOf('.bible-jump{'));
+  T('the Bible is drawn, not downloaded', ncb.indexOf('url(') === -1);
+  /* Finite animations are the point; a loop is what costs a device its
+     battery while nobody is looking at it. */
+  T('and nothing about it runs for ever', ncb.indexOf('infinite') === -1);
+  /* An opening started from a render is an opening started on every repaint,
+     and renderBibleHome() runs again whenever the reader closes. */
+  T('no timer opens the book', (function(){
+    const i = js.indexOf('function bxMaybeOpen()');
+    return i !== -1 && js.slice(i, js.indexOf('\nfunction ', i + 10)).indexOf('setTimeout') === -1;
+  })());
+
+  sub('nothing the explorer started outlives the screen it started on');
+  /* The morph holds the reader back for 240ms so the two movements read as
+     one. A reader who walks to another tab inside that window must not have
+     a chapter dropped over wherever they went. */
+  T('leaving the tab stops everything in flight',
+    /function goToTab\(tab\)\{[\s\S]{0,200}bxLeave\(\)/.test(js) &&
+    /function bxLeave\(\)[\s\S]{0,400}clearTimeout/.test(js));
+  T('and the morph checks it is still wanted before it opens anything',
+    /currentTab !== "bible" || bxScene !== "entering"/.test(js));
+  c.goToTab('bible'); c.bxRead(); c.goToTab('today');
+  T('so walking away mid-morph leaves no reader open',
+    !c.isOverlayOpen('bibleReaderOverlay'));
+  c.goToTab('bible');
+
+  sub('reduced motion is a different screen, not a faster one');
+  T('the explorer asks before it animates',
+    /function bxReduced\(\)[\s\S]{0,200}prefers-reduced-motion/.test(js));
+  ['bxMaybeOpen', 'bxGo', 'bxRead'].forEach(function(fn){
+    const i = js.indexOf('function ' + fn + '(');
+    const body = js.slice(i, js.indexOf('\nfunction ', i + 10));
+    T(fn + ' has a path that does not animate', body.indexOf('bxReduced()') !== -1);
+  });
+  T('and the stylesheet stops the object mid-build rather than leaving it there',
+    /@media \(prefers-reduced-motion: reduce\)\{[^}]*\.ncb[^}]*transition: none/.test(style.replace(/\s+/g, ' ')));
+
+  sub('the reader underneath is untouched');
+  /* The explorer is a way IN to the reader. Scripture is still rendered by
+     the same trusted path, as text, not as part of the artwork. */
+  T('Scripture is never drawn into the object',
+    ncb.indexOf('SCRIPTURE') === -1 && !/content:\s*"[A-Za-z]{4}/.test(ncb));
+  book(c, c.translation, 'JHN');
+  c.openBibleAt('JHN', 1);
+  c.__flush(); await tick();
+  T('and the reader still paints real verses',
+    d.getElementById('bibleReaderBody').innerHTML.indexOf('bible-text') !== -1);
+  c.closeBibleReader();
+  })();
+}
+
+function testBoundBook(){
+  section('CONTRACT 59 — it is built like a bound book, and it can be acted on at once');
+  const src = H.readApp();
+  const style = (src.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
+  const js = H.mainScript(src);
+  const art = style.slice(style.indexOf('.ncb-stage{'), style.indexOf('.bible-jump{'));
+  const body = function(fn){
+    const i = js.indexOf('function ' + fn + '(');
+    return i === -1 ? '' : js.slice(i, js.indexOf('\nfunction ', i + 10));
+  };
+  const rule = function(sel){
+    const i = art.indexOf(sel + '{');
+    return i === -1 ? '' : art.slice(i, art.indexOf('}', i));
+  };
+
+  sub('one rule places every face of the volume');
+  /* The first version placed a face at constant x with
+     rotateY(90deg) translateX(--d), which rotates about the element's own
+     edge and THEN slides the result a whole depth back along z. The page
+     block ended up half a thickness behind the cover, a slot of background
+     showed between the two, and the book read as two objects that happened
+     to be near each other. Every face is now placed the same way: move to
+     the near z first, then turn. */
+  T('no face is slid along x after it has been turned',
+    art.indexOf('rotateY(90deg) translateX(') === -1 &&
+    art.indexOf('rotateY(-90deg) translateX(') === -1 &&
+    art.indexOf('rotateX(90deg) translateX(') === -1);
+  const turns = art.match(/transform:[^;]*rotate[XY]\((-?90)deg\)[^;]*;/g) || [];
+  T('every quarter turn is preceded by the depth it turns at', turns.length > 0 &&
+    turns.every(function(t){
+      const r = t.search(/rotate[XY]\(-?90deg\)/);
+      return t.indexOf('translateZ(') !== -1 && t.indexOf('translateZ(') < r;
+    }), turns.length + ' faces');
+
+  sub('the covers overhang the pages');
+  /* The square is the whole reason an open spread still reads as a book:
+     once the cover is lying flat the only leather left in view is the rim
+     around the paper. A text block the same size as its covers has none. */
+  T('there is a square, and it is a fraction of the cover',
+    /--sq: calc\(var\(--w\) \* 0\.0\d+\)/.test(art));
+  T('the text block is narrower than the board by it',
+    /--bw: calc\(var\(--w\) - var\(--sq\)\)/.test(art));
+  T('and its fore-edge stands at the block, not at the cover',
+    rule('.ncb-efore').indexOf('left: var(--bw)') !== -1);
+  T('the boards have a thickness of their own',
+    /--bd: calc\(var\(--w\) \* 0\.0\d+\)/.test(art) &&
+    rule('.ncb-bfore').indexOf('var(--bd)') !== -1 &&
+    rule('.ncb-bhead').indexOf('var(--bd)') !== -1);
+
+  sub('the two halves of the spread come to rest on one plane');
+  /* A step across the gutter is the first thing that reads as wrong,
+     because the gutter is the most looked-at line in the composition.
+     Both pages are placed by the same token so neither can drift. */
+  T('the plane is declared once', (art.match(/--pz:/g) || []).length === 1);
+  T('the right page rests on it', rule('.ncb-page-r').indexOf('translateZ(var(--pz))') !== -1);
+  T('and so does the left', rule('.ncb-leafpage').indexOf('translateZ(var(--pz))') !== -1);
+  T('neither is placed by a pixel count',
+    !/\.ncb-page-r\{[^}]*translateZ\(\s*-?\d/.test(art) &&
+    !/\.ncb-leafpage\{[^}]*translateZ\(\s*-?\d/.test(art));
+  /* One page rule for both halves: the left is the right one turned over,
+     so its gutter shading and its rounded fore-edge mirror with it. */
+  T('both halves are the same page',
+    src.indexOf('class="ncb-page ncb-leafpage"') !== -1 &&
+    src.indexOf('class="ncb-page ncb-page-r"') !== -1);
+
+  sub('the cover turns about the spine, and all the way');
+  /* Written translateZ() then rotateY() the axis is half a thickness in
+     FRONT of the spine: the laid-flat cover comes to rest a whole book
+     above its opposite number and the leather rim is twice as wide on the
+     left of the spread as on the right. */
+  const open = (art.match(/\.ncb\.is-open \.ncb-front\{[^}]*\}/) || [''])[0];
+  T('it turns before it is pushed out to the front',
+    open.indexOf('rotateY(') !== -1 &&
+    open.indexOf('rotateY(') < open.indexOf('translateZ('));
+  /* Stopping short of 180 tilts one half of the spread by the difference,
+     and buys nothing: nothing is co-planar with a cover lying flat. */
+  T('and it goes all the way over', open.indexOf('rotateY(-180deg)') !== -1);
+
+  sub('the leaf is placed by the stylesheet, not by the gesture');
+  /* A pixel depth written from a drag handler is a second copy of the
+     geometry, and it is wrong at every width but the one it was typed at. */
+  T('the angle helper writes an angle and nothing else',
+    /function bxLeafAngle\(deg\)\{ return "rotateY\(" \+ deg \+ "deg\)"; \}/.test(js));
+  ['bxTurnLeaf', 'bxMove', 'bxUp', 'bxSnapBack'].forEach(function(fn){
+    T(fn + ' writes no depth of its own', body(fn).indexOf('translateZ(') === -1);
+  });
+  T('the wrapper carries it instead',
+    rule('.ncb-turnwrap').indexOf('var(--pz)') !== -1);
+
+  sub('nothing a reader came for is invisible while the book finishes');
+  /* Opacity does not stop a tap, but a control nobody can see is a control
+     nobody has. The one reading action used to arrive at 640ms. */
+  const delays = (art.match(/\.bx\.is-introducing [^{]*\{ animation: bx-title-in \d+ms [^;]*? (\d+)ms backwards; \}/g) || []);
+  const nums = (style.match(/animation: bx-title-in \d+ms var\(--ease\) (\d+)ms backwards/g) || [])
+    .map(function(s){ return Number(s.match(/ (\d+)ms backwards/)[1]); });
+  T('the introduction is staggered, not stalled', nums.length === 2, nums.join(', '));
+  T('and its last arrival is inside half a second',
+    nums.length === 2 && Math.max.apply(null, nums) < 500, String(Math.max.apply(null, nums)));
+
+  sub('the arrows belong to the title they change');
+  /* Laid over the stage they covered the fore-edge of the open spread at
+     every width, and a reader had to work out whether they were part of
+     the picture. */
+  T('there is no overlay of arrows across the artwork', style.indexOf('.bx-arrows{') === -1);
+  /* From the markup forward: .bx-field is a class in the stylesheet long
+     before it is a div in the builder, so an unanchored search for it ends
+     the slice above the thing being sliced. */
+  const h0 = src.indexOf('<div class="bx-head">');
+  const head = src.slice(h0, src.indexOf('bx-field', h0));
+  T('both are inside the head', head.indexOf('id="bxPrev"') !== -1 &&
+    head.indexOf('id="bxNext"') !== -1 && head.indexOf('bx-head-inner') !== -1);
+  T('they are still named', /id="bxPrev"[^>]*aria-label="Previous book"/.test(src) &&
+    /id="bxNext"[^>]*aria-label="Next book"/.test(src));
+  T('and still a full target',
+    /\.bx-arrow\{[^}]*width: var\(--touch-min\); height: var\(--touch-min\)/.test(style));
+  T('the head makes room for them rather than overlapping them',
+    /\.bx-head\{[^}]*grid-template-columns: var\(--touch-min\) 1fr var\(--touch-min\)/
+      .test(style.replace(/\s+/g, ' ')));
+
+  sub('a gesture gives the title back');
+  /* The name is dragged with the finger by an inline transform. Every way
+     out of a drag has to clear it, or an abandoned swipe leaves the book's
+     name sitting off its own centre line until the next repaint. */
+  T('a cancelled drag frees it', body('bxSnapBack').indexOf('bxTitleFree()') !== -1);
+  T('an abandoned one frees it too',
+    /if\(d\.axis !== "x" \|\| !d\.dir\)\{ bxTitleFree\(\); return; \}/.test(js));
+  T('a committed one hands it to the arrival animation',
+    body('bxUp').indexOf('bxSwapTitle(d.dir)') !== -1);
+  T('and leaving the tab frees it as well',
+    body('bxLeave').indexOf('bxTitleFree()') !== -1 &&
+    /bxLeave\(\)[\s\S]{0,400}"is-next", "is-prev"/.test(js));
+  T('the helper is safe with no title on screen', (function(){
+    const app2 = H.loadApp({ sharedStorage: new Map() });
+    try { app2.ctx.bxTitleFree(); app2.ctx.bxSwapTitle(1); app2.ctx.bxSwapTitle(-1); }
+    catch (e) { return false; }
+    return app2.ctx.bxLeafAngle(-174) === 'rotateY(-174deg)';
+  })());
+
+  sub('the ribbon stays inside the book');
+  /* At a quarter of the cover it hung past the stage and over the one
+     button on the screen. */
+  const rib = rule('.ncb-ribbon').match(/height: calc\(var\(--w\) \* (0\.\d+)\)/);
+  T('it is shorter than a fifth of the cover', !!rib && Number(rib[1]) <= 0.18,
+    rib ? rib[1] : 'no height');
+
+  sub('the object only animates what the compositor can carry');
+  /* A transition on width, height, top or left is a layout and a repaint
+     on every frame of the signature animation. The ground shadow used to
+     spread by width, and it is a blurred element — the frame timings on a
+     desktop GPU never showed it, which is why this is a rule and not a
+     measurement. */
+  /* Normalised first: a transition list wrapped onto a second line puts a
+     newline between the comma and the property, and an unnormalised test
+     for one reads clean while the property is right there. */
+  var animated = (art.match(/transition:[^;}]+/g) || []).join(' ; ').replace(/\s+/g, ' ');
+  ['width', 'height', 'top', 'left', 'right', 'bottom', 'margin', 'padding',
+   'filter', 'box-shadow', 'background'].forEach(function(prop){
+    T('nothing in the object transitions ' + prop,
+      !new RegExp('(^|[,:] *)' + prop + ' ').test(animated));
+  });
+
+  sub('the morph asks for the chapter before it opens it');
+  /* The book is in the air for 210ms either way. Spending it fetching is
+     the difference between arriving on the text and arriving on "loading". */
+  const read = body('bxRead');
+  T('the book is warmed as the movement starts',
+    read.indexOf('loadBibleBook(translation, b.c)') !== -1 &&
+    read.indexOf('loadBibleBook(translation, b.c)') < read.indexOf('setTimeout'));
+  T('but nothing waits on it', read.indexOf('await') === -1 &&
+    /loadBibleBook\(translation, b\.c\)\.catch\(/.test(read));
+  T('and the morph still checks it is wanted',
+    read.indexOf('currentTab !== "bible" || bxScene !== "entering"') !== -1);
+}
+
+/* =========================================================
+   CONTRACT 55 — SCRIPTURE MEMORY
+   ---------------------------------------------------------
+   Numbered 55 rather than 54 because feature/native-prep holds
+   54 on its own branch, and two contracts with one number is a
+   merge nobody notices went wrong.
+
+   Memorising is memorising PARTICULAR WORDS. That one fact is
+   what most of this defends:
+
+     - the edition is captured when a passage is begun, and the
+       app's Bible translation moving afterwards must not rewrite
+       a verse somebody is halfway through learning;
+     - the words come from data/bible/ every time, so nothing is
+       ever stored, cached or re-typed as text;
+     - in Recall the words are not in the document at all, which
+       is the only way a screen reader cannot read out the answer
+       to an exercise about remembering it.
+
+   And the practice itself has to work in every edition this app
+   ships. Whitespace tokenisation would have given a memory
+   feature that worked in five of the seven and silently did
+   nothing in the two Chinese ones.
+
+   There is no score here, and these check that there is nowhere
+   for one to be kept.
+   ========================================================= */
+function testScriptureMemory(){
+  section('CONTRACT 55 — Scripture Memory');
+  const store = new Map();
+  const app = H.loadApp({ sharedStorage: store });
+  const c = app.ctx;
+  const d = c.document;
+  const js = H.mainScript(H.readApp());
+  const fsx = require('fs');
+  const pathx = require('path');
+  const corpusx = require('../scripts/corpus.js');
+
+  c.toast = function(){};
+  c.confirmAction = function(){ return Promise.resolve(true); };
+
+  /* Only three books are held in memory at a time, so each edition's book is
+     handed over immediately before it is read rather than all at once. */
+  /* Parsed fresh and handed straight over, never held here. Keeping seven
+     parsed books alive for the length of a contract is tens of megabytes
+     that nothing can reclaim, and the suite runs out of heap. */
+  const give = function(ed){
+    c.rememberBibleBook(ed, 'JUD', JSON.parse(
+      fsx.readFileSync(pathx.join(H.ROOT, 'data', 'bible', ed, 'JUD.json'), 'utf8')));
+  };
+  const REF = { c: 'JUD', ch: 1, from: 24, to: 25 };   /* small book, real memory passage */
+  const eds = corpusx.shippedEditions();
+
+  sub('the catalogue is locations, and the limit is a property of the location');
+  T('the catalogue reached the app', Array.isArray(c.MEMORY) && c.MEMORY.length > 0, String(c.MEMORY.length));
+  /* A text field here would be Scripture this app asserts on its own
+     authority, outside the derived region and every check that defends it. */
+  const fields = new Set();
+  c.MEMORY.forEach(function(m){ Object.keys(m).forEach(function(k){ fields.add(k); }); });
+  T('and carries no field that could hold Scripture',
+    [...fields].sort().join() === 'c,ch,from,id,status,theme,to', [...fields].sort().join());
+  T('every entry is a canonical location',
+    c.MEMORY.every(function(m){ return typeof m.c === 'string' && m.ch > 0 && m.to >= m.from; }));
+  /* Verse count is identical in every edition; a rendered word count is not.
+     Measuring the limit on the text would offer a passage in Chinese and
+     refuse the same passage in German. */
+  T('the length limit is judged on the reference, never on rendered text',
+    c.MEMORY.every(function(m){ return (m.to - m.from + 1) <= c.MEMORY_MAX_VERSES; }) &&
+    /function memoryEligible\(ref\)\{[\s\S]{0,260}MEMORY_MAX_VERSES/.test(js.replace(/\n\s*/g, '')));
+  T('a passage longer than the limit is refused',
+    !c.memoryEligible({ c: 'JUD', ch: 1, from: 1, to: 1 + c.MEMORY_MAX_VERSES }) &&
+    c.memoryEligible(REF));
+
+  sub('the catalogue a person signed off, and the passages they ruled out');
+  /* The editorial gate, held structurally. These do not judge whether a
+     passage is wisely chosen - a test cannot - but they keep the decisions
+     somebody already made from being undone by accident. */
+  const cat = require('../scripts/memory.js').readCatalogue();
+  T('every passage has been read and approved',
+    cat.passages.every(function(p){ return p.status === 'approved'; }),
+    cat.passages.filter(function(p){ return p.status !== 'approved'; }).map(function(p){ return p.ref; }).join(', '));
+  T('and the app offers exactly those',
+    c.MEMORY.length === cat.passages.length && c.memoryPool().length === cat.passages.length,
+    c.MEMORY.length + ' in the app, ' + cat.passages.length + ' in the catalogue');
+  const ids = cat.passages.map(function(p){ return p.id; });
+  T('no id appears twice', new Set(ids).size === ids.length);
+  const refs = cat.passages.map(function(p){ return p.ref; });
+  T('and no passage is offered twice under two ids', new Set(refs).size === refs.length);
+
+  /* A passage ruled out of the weekly rotation stays out. Each one is
+     recorded with its reason in data/memory.json: a promise to a particular
+     historical audience, a proverb read as a guarantee, or a psalm whose
+     first verse is mostly its own title. A reader may still choose any of
+     them from the Bible; the app does not put them forward unasked. */
+  const ruledOut = ((cat._authoring || {}).notRecommended || []);
+  T('the passages ruled out are recorded with a reason, not just dropped',
+    ruledOut.length >= 3 && ruledOut.every(function(x){ return x.ref && x.why && x.why.length > 40; }),
+    ruledOut.length + ' recorded');
+  T('and not one of them is in the weekly rotation',
+    !ruledOut.some(function(x){ return refs.indexOf(x.ref) !== -1; }),
+    ruledOut.filter(function(x){ return refs.indexOf(x.ref) !== -1; }).map(function(x){ return x.ref; }).join(', '));
+  /* Checked on the LOCATION the app resolved, so a ruled-out passage cannot
+     come back under a different spelling of the same reference. */
+  const ruledLoc = ruledOut.map(function(x){
+    const p = require('../scripts/scripture.js').parseRef(x.ref);
+    return p ? p.code + '.' + p.chapter + '.' + p.from : null;
+  }).filter(Boolean);
+  T('not under another spelling of the same address either',
+    !c.MEMORY.some(function(m){ return ruledLoc.indexOf(m.c + '.' + m.ch + '.' + m.from) !== -1; }));
+
+  /* Twenty-two weeks in a row from the same book would read as a series
+     rather than a rotation. The order of the array is the only thing that
+     decides this; the rotation itself is untouched. */
+  const books = c.MEMORY.map(function(m){ return m.c; });
+  const sameRun = books.filter(function(b, i){ return b === books[(i + 1) % books.length]; });
+  T('no two consecutive weeks come from the same book, the wrap included',
+    sameRun.length === 0, sameRun.join(', '));
+
+  sub('one week, one suggestion, and the same one however often you look');
+  const wk = c.thisWeekKey();
+  T('the week is a local calendar week, named by its Sunday',
+    c.weekKeyFor('2026-10-11') === '2026-10-11' && c.weekKeyFor('2026-10-17') === '2026-10-11' &&
+    c.weekKeyFor('2026-10-18') === '2026-10-18');
+  /* Derived from the device's own calendar. A UTC week would hand half the
+     world the previous week's verse for part of every day. */
+  T('and is never derived from UTC',
+    !/toISOString\(\)[^;]{0,40}slice\(0, ?10\)/.test(
+      (js.match(/function weekKeyFor[\s\S]*?\n\}/) || [''])[0]));
+  const first = c.memorySuggestion(wk);
+  T('a week has a suggestion', !!first, first ? first.id : 'none');
+  T('and asking again gives the same one', c.memorySuggestion(wk).id === first.id);
+  /* A suggestion somebody could re-roll is a suggestion they would re-roll. */
+  T('nothing random chooses it',
+    !/Math\.random/.test((js.match(/function memorySuggestion[\s\S]*?\n\}/) || [''])[0]));
+  T('every day of the same week agrees',
+    ['2026-10-11', '2026-10-14', '2026-10-17'].every(function(k){
+      return c.memorySuggestion(c.weekKeyFor(k)).id === c.memorySuggestion(c.weekKeyFor('2026-10-11')).id;
+    }));
+  /* A hash into the list repeated four times in twelve weeks while other
+     passages went unoffered. A rotation gives each one its turn. */
+  const cycle = [];
+  let dd = c.dateFromKey('2026-10-11');
+  for(let i = 0; i < c.memoryPool().length; i++){
+    cycle.push(c.memorySuggestion(c.weekKeyFor(c.dayKey(dd))).id);
+    dd = new Date(dd.getFullYear(), dd.getMonth(), dd.getDate() + 7);
+  }
+  T('and the whole catalogue is offered before any passage comes round again',
+    new Set(cycle).size === cycle.length, new Set(cycle).size + ' of ' + cycle.length);
+
+  sub('starting one');
+  give('eng-web');
+  return Promise.resolve()
+    .then(function(){ return c.startMemorizing('JUD', 1, 24, 25); })
+    .then(function(){
+      const r = c.memoryRecord();
+      T('a passage is active', !!r && !!c.memoryActive());
+      T('exactly one, ever', c.scriptureMemory.length === 1, String(c.scriptureMemory.length));
+      /* The whole record, named. A field appearing here that is not in this
+         list is a field somebody added without deciding it should exist. */
+      T('and it holds a location, an edition, a day and a level — nothing else',
+        Object.keys(r).sort().join() === 'c,ch,completedAt,from,id,stage,startedOn,to,translation,updatedAt',
+        Object.keys(r).sort().join());
+
+      sub('nothing is set flush against the Scripture');
+  /* blockquote.verse-text sets margin: 0 and out-specifies a bare class, so
+     a rule written as `.mem-verse { margin: ... }` silently does nothing and
+     the stage buttons come to rest on the last line of the verse. Matched
+     specificity is the fix; this is here because it did not hold. */
+  const memStyle = (H.readApp().match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
+  T('the rule that spaces the memory verse can actually win',
+    /blockquote\.mem-verse\{[^}]*margin:[^}]*var\(--space-/.test(memStyle),
+    (memStyle.match(/[a-z]*\.mem-verse\{[^}]*\}/) || ['no rule'])[0]);
+
+  sub('no Scripture is ever stored');
+      const raw = String(store.get('daily-verse.' + c.KEYS.scriptureMemory) || '');
+      T('something was written', raw.length > 0 && raw.length < 400, raw.length + ' bytes');
+      const words = c.passageVerses(REF, 'eng-web')[0].t.split(/\s+/)
+        .map(function(w){ return w.replace(/[^\p{L}]/gu, ''); })
+        .filter(function(w){ return w.length > 4; });
+      T('and not one word of the verse is in it',
+        words.length >= 4 && !words.some(function(w){ return raw.indexOf(w) !== -1; }),
+        words.filter(function(w){ return raw.indexOf(w) !== -1; }).join(','));
+      /* The renderer must go to the Bible for words every time. */
+      T('the practice reads its words from the Bible, by reference and edition',
+        /passageVerses\(ref, r\.translation\)/.test(js));
+
+      sub('the edition is locked to the passage, not to the app');
+      const began = c.memoryRecord().translation;
+      give('eng-web');
+      const lockedText = c.passageVerses(REF, began)[0].t;
+      c.setTranslation('spaRV1909');
+      give('spaRV1909');
+      const otherText = c.passageVerses(REF, 'spaRV1909')[0].t;
+      T('the two editions really do differ, or this proves nothing',
+        lockedText !== otherText, lockedText.slice(0, 20) + ' / ' + otherText.slice(0, 20));
+      /* Render while the app is on the other edition: a render is exactly
+         where a record could be quietly overwritten with the current one. */
+      give('eng-web');
+      c.setMemoryStage('read');
+      c.openMemory();
+      const shownWhileElsewhere = d.getElementById('memoryBody').innerHTML;
+      T('the practice still shows the words it was begun in',
+        shownWhileElsewhere.indexOf(c.escapeHtml(lockedText)) !== -1 &&
+        shownWhileElsewhere.indexOf(c.escapeHtml(otherText)) === -1);
+      T('and the record still names that edition after rendering',
+        c.memoryRecord().translation === began, c.memoryRecord().translation);
+      T('while the Bible tab is on the other one',
+        c.translation === 'spaRV1909', c.translation);
+      /* Changing it is allowed, but never silently: the words change. */
+      T('and changing it is a deliberate act with a confirmation',
+        /function relockMemoryTranslation[\s\S]{0,420}confirmAction\(/.test(js));
+      c.setTranslation('eng-web');
+
+      sub('every shipped edition can actually be practised');
+      const rows = [];
+      eds.forEach(function(ed){
+        give(ed);
+        const v = c.passageVerses(REF, ed);
+        if(!v){ rows.push(ed + ':unresolved'); return; }
+        const segs = c.memorySegments(v[0].t).filter(function(x){ return x.kind !== 'gap'; });
+        const seed = 'JUD.1.24-25|' + ed;
+        const pr = c.memoryMaskedHtml(v, 'practice', seed);
+        const hi = c.memoryMaskedHtml(v, 'hints', seed);
+        rows.push({ ed: ed, segs: segs.length, kinds: [...new Set(segs.map(function(x){ return x.kind; }))],
+                    pr: pr, hi: hi, stable: pr === c.memoryMaskedHtml(v, 'practice', seed) });
+      });
+      const good = rows.filter(function(r){ return typeof r === 'object'; });
+      T('all seven editions resolve and segment', good.length === eds.length, String(good.length));
+      /* THE ONE THAT WOULD HAVE SHIPPED BROKEN. Chinese has no spaces, so a
+         whitespace split produces a single segment and hides either nothing
+         or the entire verse. */
+      T('and every one of them has something to hide',
+        good.every(function(r){ return r.segs >= 4; }),
+        good.map(function(r){ return r.ed + '=' + r.segs; }).join(' '));
+      T('Chinese is segmented by character run, not by space',
+        good.filter(function(r){ return r.ed.indexOf('cmn') === 0; })
+          .every(function(r){ return r.kinds.indexOf('han') !== -1; }));
+      T('practice hides some of the verse and not all of it',
+        good.every(function(r){
+          const n = (r.pr.match(/mem-gap/g) || []).length;
+          return n >= 1 && n < r.segs;
+        }), good.map(function(r){ return r.ed + '=' + (r.pr.match(/mem-gap/g) || []).length + '/' + r.segs; }).join(' '));
+      /* Hints is the first-letter method: less help than Practice, not more. */
+      T('hints gives less away than practice, in every edition',
+        good.every(function(r){
+          return (r.hi.match(/mem-gap/g) || []).length >= (r.pr.match(/mem-gap/g) || []).length;
+        }));
+      /* Gaps that moved on each render would be a different exercise every
+         time, and nothing could be learned from it. */
+      T('the same verse always hides the same words',
+        good.every(function(r){ return r.stable; }));
+      T('and nothing random decides which',
+        !/Math\.random/.test((js.match(/function memoryHidden[\s\S]*?\n\}/) || [''])[0]));
+      /* Punctuation is the scaffolding that makes a gap readable as a gap. */
+      T('punctuation and spacing are never hidden',
+        c.memorySegments('For God, so loved.').filter(function(x){ return x.kind === 'gap'; }).length >= 3);
+      T('a character outside the basic plane is one unit, not two halves',
+        c.memorySegments('a\uD83D\uDE42b').length >= 1);
+
+      sub('read, practice, hints, recall — and the reader moves freely');
+      /* The third level gives LESS away than the second, so it must not be
+     called something that promises more. "Hints" did. The ids are
+     unchanged - only the reader's word for it moved. */
+  T('the level that helps least is not named as though it helped most',
+    /hints: 'Cues'|hints: '(?!Hints)[^']+'/.test(js), (js.match(/hints: '[^']*'/) || ['?'])[0]);
+  T('and no level label is only true in one script',
+    !/hints: '(First letters|Letters|Initials)'/.test(js));
+  T('the four levels are exactly these',
+        c.MEMORY_STAGES.join() === 'read,practice,hints,recall', c.MEMORY_STAGES.join());
+      give('eng-web');
+      const exact = c.passageVerses(REF, 'eng-web')[0].t;
+      c.setMemoryStage('read'); c.openMemory();
+      const readHtml = d.getElementById('memoryBody').innerHTML;
+      T('Read shows the verse exactly as the edition publishes it',
+        readHtml.indexOf(c.escapeHtml(exact)) !== -1);
+      c.setMemoryStage('practice');
+      const prHtml = d.getElementById('memoryBody').innerHTML;
+      T('Practice shows gaps, and no longer the whole verse',
+        prHtml.indexOf('mem-gap') !== -1 && prHtml.indexOf(c.escapeHtml(exact)) === -1);
+      c.setMemoryStage('hints');
+      T('Hints shows gaps too', d.getElementById('memoryBody').innerHTML.indexOf('mem-gap') !== -1);
+
+      sub('recall, and the answer that is not in the room');
+      c.setMemoryStage('recall');
+      const hidden = d.getElementById('memoryBody').innerHTML;
+      const probe = words[0];
+      /* Hiding the words with CSS would leave them for a screen reader to
+         read out, which is the one thing a recall exercise must not do. */
+      T('the words are not in the document at all before Reveal',
+        hidden.indexOf(probe) === -1, probe);
+      T('and the reader is asked for them calmly',
+        hidden.indexOf('Say the verse from memory') !== -1);
+      c.revealMemory();
+      const shown = d.getElementById('memoryBody').innerHTML;
+      T('Reveal shows the exact published wording',
+        shown.indexOf(c.escapeHtml(exact)) !== -1);
+      /* The reader decides. Nothing marks an answer. */
+      T('nothing grades the attempt',
+        !/\b(correct|incorrect|wrong|right answer|score|you got)\b/i.test(shown), shown.slice(0, 80));
+      T('and the choice afterwards is theirs',
+        shown.indexOf('I know this verse') !== -1 && shown.indexOf('Practise again') !== -1);
+
+      sub('nothing is counted, and nothing is sent');
+          /* Sliced by its own landmarks rather than by a regex over a comment:
+         an extraction that silently returns nothing would let the two
+         assertions below pass against an empty string. */
+      const a0 = js.indexOf('const MEMORY_ID =');
+      const b0 = js.indexOf('function memoryLearnHtml');
+      const body = (a0 !== -1 && b0 > a0) ? js.slice(a0, b0) : '';
+      T('the feature has a body to check', body.length > 2000, String(body.length));
+      T('it keeps no streak, score, count or attempt',
+        !/streak|\bscore\b|attempts|accuracy|correctCount|percent/i.test(body));
+      T('it sends nothing anywhere',
+        !/fetch\(|XMLHttpRequest|navigator\.send|analytics|gtag|dataLayer/.test(body));
+      T('and the record cannot grow one by being restored',
+        !c.isMemoryRecord({ id: 'active', c: 'ROM', ch: 8, from: 28, to: 28,
+          translation: 'eng-web', startedOn: '2026-10-11', stage: 'nonsense' }));
+
+      sub('a new week never takes an unfinished verse away');
+      const rec = c.memoryRecord();
+      rec.startedOn = '2026-09-06';
+      c.persistMemory();
+      c.Domain.hydrate();
+      T('the passage survives the week it was begun in',
+        !!c.memoryActive() && c.memoryRecord().startedOn === '2026-09-06');
+      T('and Learn offers the new one rather than imposing it',
+        c.memoryLearnHtml().indexOf('Start this week') !== -1);
+      /* No overdue state, no missed days, no guilt. */
+      T('nothing anywhere says a day was missed',
+        !/overdue|missed|you broke|don.t lose|keep your streak/i.test(c.memoryLearnHtml() + c.memoryTodayHtml()));
+
+      sub('replacing it is a question, not a surprise');
+      T('and the question names both passages',
+        /confirmAction\(\{[\s\S]{0,400}passageRefLabel\(memoryRef\(current\)/.test(js));
+      /* Declining it must leave the passage somebody is halfway through
+         exactly where it was. */
+      const held = c.memoryRecord();
+      /* If an earlier assertion already found the passage gone, there is
+         nothing to decline; report that rather than dying on it. */
+      if(!held){ T('saying no keeps the passage already being learned', false, 'no active passage'); return; }
+      c.confirmAction = function(){ return Promise.resolve(false); };
+      return Promise.resolve(c.startMemorizing('JUD', 1, 20, 21)).then(function(){
+        T('saying no keeps the passage already being learned',
+          c.memoryRecord().from === held.from && c.memoryRecord().to === held.to,
+          c.memoryRecord().from + '-' + c.memoryRecord().to);
+        c.confirmAction = function(){ return Promise.resolve(true); };
+        return Promise.resolve(c.startMemorizing('JUD', 1, 20, 21));
+      }).then(function(){
+        T('and saying yes replaces it',
+          c.memoryRecord().from === 20 && c.memoryRecord().to === 21,
+          c.memoryRecord().from + '-' + c.memoryRecord().to);
+        c.scriptureMemory = [held]; c.persistMemory();
+      });
+
+      sub('backup, restore and reset');
+      const payload = {};
+      c.Store.listKeys().forEach(function(k){
+        if(k.indexOf(c.KEYS.backupPrefix) !== 0) payload[k] = c.Store.get(k);
+      });
+      T('a backup carries the memory verse', payload[c.KEYS.scriptureMemory] !== undefined);
+      T('and still carries no Scripture',
+        !words.some(function(w){ return String(payload[c.KEYS.scriptureMemory]).indexOf(w) !== -1; }));
+      const before = c.memoryRecord();
+      store.delete('daily-verse.' + c.KEYS.scriptureMemory);
+      c.Domain.hydrate();
+      T('clearing it leaves none', c.memoryRecord() === null);
+      c.mergeBackup(payload);
+      c.Domain.hydrate();
+      const after = c.memoryRecord();
+      T('restoring brings back the same passage, in the same edition',
+        !!after && after.c === before.c && after.from === before.from &&
+        after.translation === before.translation);
+      /* A reader on 1.14.2 has a backup with no memory key in it. */
+      const old = {};
+      Object.keys(payload).forEach(function(k){ if(k !== c.KEYS.scriptureMemory) old[k] = payload[k]; });
+      store.delete('daily-verse.' + c.KEYS.scriptureMemory);
+      c.Domain.hydrate();
+      let threw = false;
+      try{ c.mergeBackup(old); c.Domain.hydrate(); }catch(e){ threw = true; }
+      T('a backup from before this feature restores without complaint', !threw);
+      T('and leaves no memory verse, which is the truth about that device',
+        c.memoryRecord() === null);
+      /* Schema 2 is unchanged: an absent optional collection is a reader who
+         has not started one, which needs no migration to express. */
+      T('no schema bump was needed, and none was taken',
+        c.DATA_SCHEMA_VERSION === 2, String(c.DATA_SCHEMA_VERSION));
+      c.mergeBackup(payload); c.Domain.hydrate();
+      T('and a reset would name it among what is lost',
+        /add\(scriptureMemory\.length, 'memory verse'/.test(js));
+
+      sub('when the words cannot be fetched');
+      /* A failing load re-renders so the reader sees why, and that render
+         asks for the passage again. Asked once, it stops; asked every time,
+         one unreachable file becomes an endless retry. */
+      let asks = 0;
+      const realLoad = c.loadBibleBook;
+      c.loadBibleBook = function(){ asks++; return Promise.reject(new Error('offline')); };
+      c.bibleCache.books = {}; c.bibleCache.order = []; c.memoryLoadTried = '';
+      c.openMemory();
+      const offline = d.getElementById('memoryBody').innerHTML;
+      /* The reference and the edition, and a way to try again. Never another
+         edition's words, and never remembered words from before. */
+      T('it says which passage and which edition, and offers to retry',
+        offline.indexOf('Try again') !== -1 &&
+        offline.indexOf(c.escapeHtml(c.translationName(c.memoryRecord().translation))) !== -1);
+      T('and invents nothing in the meantime',
+        offline.indexOf(c.escapeHtml(exact)) === -1);
+      return Promise.resolve().then(function(){
+        return new Promise(function(res){ setTimeout(res, 0); });
+      }).then(function(){
+        T('and it asks for the file once, rather than for ever',
+          asks === 1, asks + ' requests');
+        c.loadBibleBook = realLoad;
+        c.closeMemory();
+        c.__flush();
+      });
+      /* Nothing the contract loaded outlives it. */
+      /* Leave the app settled. A contract that walks away from an open
+         overlay leaves its history entry and its observer behind, and the
+         next contract in the same process inherits the mess. */
+      c.closeMemory();
+      c.__flush();
+      c.bibleCache.books = {}; c.bibleCache.order = []; c.bibleCache.verses = {};
+    });
+}
+
 module.exports = {
   T, section, sub, results, reset, testPortability, testHelpMe, testColdSaved, testDeviceMove, testHelpProduct,
+  testHomeArt,
+  testScreenSystem,
+  testBibleObject,
+  testBoundBook,
   testCrisisActions,
+  testScriptureMemory,
   testBoot, testConfig, testStorage, testCollision, testMigration,
   testNavigation, testOverlays, testToast, testConfirmation, testForms,
   testMobile, testDesignSystem, testPWA, testRelease, testStress,

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "appId": "daily-verse",
-  "version": "1.14.2",
-  "phase": "Crisis action hotfix",
+  "version": "1.15.0",
+  "phase": "v1.15.0 — release candidate",
   "status": "release_ready",
-  "needsQa": true,
-  "needsDecision": true,
-  "currentTask": "v1.14.2 corrects the text options in urgent help: they now open your messages, addressed to the crisis line, rather than starting a call. Calling, texting and opening a chat are each described to screen readers. No crisis wording, resource or source changed.",
-  "nextAction": "Short check on a physical iPhone that a text option in urgent help opens Messages and not Phone. The native iOS decisions from Gate 1 are still open.",
+  "needsQa": false,
+  "needsDecision": false,
+  "currentTask": "v1.15.0 is verified and the urgent-help check has passed on a physical iPhone: all four actions behave correctly. The interactive Bible, Scripture Memory, the refreshed Today and the app-wide polish ship together, and the two Chinese editions are retired.",
+  "nextAction": "Merge the release into main, publish, and check the live site against the release commit before calling it released.",
   "blocker": null,
-  "updatedAt": "2026-10-08T19:46:50Z"
+  "updatedAt": "2026-12-01T02:17:51Z"
 }
