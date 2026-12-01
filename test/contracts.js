@@ -9694,8 +9694,20 @@ function testBibleObject(){
   /* An opening started from a render is an opening started on every repaint,
      and renderBibleHome() runs again whenever the reader closes. */
   T('no timer opens the book', (function(){
-    const i = js.indexOf('function bxMaybeOpen()');
+    const i = js.indexOf('function bxOpenBook()');
     return i !== -1 && js.slice(i, js.indexOf('\nfunction ', i + 10)).indexOf('setTimeout') === -1;
+  })());
+  /* And a render does not open it AT ALL. Arriving on the tab is not a
+     request to open a book: it used to be, and the signature animation of
+     the app played itself at a reader who had not asked for it, could not
+     replay it, and in v1.15.0 never saw the closed book the whole object
+     was modelled as. */
+  T('and a repaint does not open it either', (function(){
+    const i = js.indexOf('function bxSettleScene()');
+    if(i === -1) return false;
+    const b = js.slice(i, js.indexOf('\nfunction ', i + 10));
+    return b.indexOf('bxOpenBook()') === -1 && b.indexOf('is-introducing") ') === -1 &&
+      !/classList\.add\("is-introducing"/.test(b);
   })());
 
   sub('nothing the explorer started outlives the screen it started on');
@@ -9715,7 +9727,7 @@ function testBibleObject(){
   sub('reduced motion is a different screen, not a faster one');
   T('the explorer asks before it animates',
     /function bxReduced\(\)[\s\S]{0,200}prefers-reduced-motion/.test(js));
-  ['bxMaybeOpen', 'bxGo', 'bxRead'].forEach(function(fn){
+  ['bxOpenBook', 'bxGo', 'bxRead'].forEach(function(fn){
     const i = js.indexOf('function ' + fn + '(');
     const body = js.slice(i, js.indexOf('\nfunction ', i + 10));
     T(fn + ' has a path that does not animate', body.indexOf('bxReduced()') !== -1);
@@ -9735,6 +9747,329 @@ function testBibleObject(){
     d.getElementById('bibleReaderBody').innerHTML.indexOf('bible-text') !== -1);
   c.closeBibleReader();
   })();
+}
+
+/* =========================================================
+   CONTRACT 60 — THE BOOK OPENS BECAUSE SOMEBODY OPENED IT
+   ---------------------------------------------------------
+   In v1.15.0 the Bible tab opened its own book. Arriving on the
+   tab started the whole signature animation at a reader who had
+   not asked for it, could not replay it, and never once saw the
+   closed object the whole thing was modelled as — the first and
+   best frame of the artwork existed only in a screenshot.
+
+   v1.15.1 gives the opening a cause. That makes the scene a
+   small state machine with a finger in it, and this is what
+   holds the four ways it can go wrong:
+
+     TAP TO OPEN      a shut book opens, and opens nothing else
+     TAP TO READ      an open book reads, and reads what the
+                      title says
+     CANCELLATION     a gesture is not a tap, in either axis
+     INTERRUPTION     a second tap inside an opening, a repaint
+                      inside one, and walking away during one
+
+   The nodes are real: the harness registers every element the
+   shipped markup declares, and the explorer's builder strings
+   are part of that markup, so .bx and #bxBook and #bxOpener
+   are all reachable. What has to be supplied is the edition
+   index — there is no fetch in the harness — because a book
+   with no books in it turns no pages, and a gesture contract
+   against a book that cannot turn passes while testing
+   nothing.
+   ========================================================= */
+function testTactileBible(){
+  section('CONTRACT 60 — the book opens because somebody opened it');
+  const src = H.readApp();
+  const js = H.mainScript(src);
+  const style = (src.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
+  const body = function(fn){
+    const i = js.indexOf('function ' + fn + '(');
+    return i === -1 ? '' : js.slice(i, js.indexOf('\nfunction ', i + 10));
+  };
+
+  const fsx = require('fs'), pathx = require('path');
+  const edIndex = JSON.parse(fsx.readFileSync(
+    pathx.join(H.ROOT, 'data', 'bible', 'eng-web', 'index.json'), 'utf8'));
+
+  function explorer(){
+    const app = H.loadApp({ sharedStorage: new Map() });
+    const c = app.ctx, d = app.dom.document;
+    c.bibleCache.index['eng-web'] = edIndex;      /* no fetch in here */
+    c.goToTab('bible'); c.__flush();
+    const root = d.querySelector('.bx');
+    root.setAttribute('data-scene', 'closed');
+    c.bxScene = 'closed';
+    c.bxWantsOpening = true;
+    c.bxTapBlocked = false;
+    c.bxOpenedAt = 0;
+    return { app: app, c: c, d: d, root: root,
+             book: d.getElementById('bxBook'), leaf: d.getElementById('bxTurn') };
+  }
+
+  sub('a reader arrives at a shut book');
+  {
+    const e = explorer();
+    e.c.bxSettleScene();
+    T('settling a fresh visit leaves the book shut',
+      e.c.bxScene === 'closed' && e.root.getAttribute('data-scene') === 'closed' &&
+      !e.book.classList.contains('is-open'), e.c.bxScene);
+    /* enterBible() paints twice — once from cache, once when the edition
+       index lands — and a settle that CONSUMED the flag made the second
+       paint think the book had already been opened. The book opened
+       itself about a second after the reader got there. */
+    e.c.bxSettleScene(); e.c.bxSettleScene(); e.c.bxSettleScene();
+    T('and four repaints in a row do not open it',
+      e.c.bxScene === 'closed' && !e.book.classList.contains('is-open'), e.c.bxScene);
+    T('the flag says the book is shut, and only the opening clears it',
+      e.c.bxWantsOpening === true);
+  }
+
+  sub('tap to open');
+  {
+    const e = explorer();
+    e.c.bxSettleScene();
+    const before = JSON.stringify(e.c.readBibleLast());
+    e.c.bxTapBook();
+    T('one tap opens it', e.c.bxScene === 'open' &&
+      e.root.getAttribute('data-scene') === 'open' &&
+      e.book.classList.contains('is-open'), e.c.bxScene);
+    T('and nothing else', !e.c.isOverlayOpen('bibleReaderOverlay'));
+    /* Opening the physical book is not reading, and the position a reader
+       left off at is not a thing an animation gets to touch. */
+    T('the reading position is exactly as it was',
+      JSON.stringify(e.c.readBibleLast()) === before, before);
+    T('the introduction is owed only to the tap that earned it',
+      e.root.classList.contains('is-introducing'));
+    T('and the book now counts as opened', e.c.bxWantsOpening === false);
+  }
+
+  sub('tap to read');
+  {
+    const e = explorer();
+    e.c.bxSettleScene();
+    e.c.bxTapBook();                                   /* open */
+    /* A second tap inside the opening is the first one arriving twice. */
+    e.c.bxTapBook();
+    T('a second tap inside the opening does not open a chapter',
+      !e.c.isOverlayOpen('bibleReaderOverlay'));
+    e.c.bxOpenedAt = Date.now() - 5000;                /* a real decision, later */
+    e.c.bxTapBook();
+    T('a tap on the open page does', e.c.bxScene === 'entering' ||
+      e.c.isOverlayOpen('bibleReaderOverlay'), e.c.bxScene);
+    T('there is still exactly one way in to reading',
+      /function bxTapBook\(\)[\s\S]{0,700}bxRead\(\)/.test(js) &&
+      body('bxTapBook').indexOf('openBibleAt(') === -1);
+  }
+
+  sub('a gesture is not a tap');
+  {
+    const e = explorer();
+    e.c.bxSettleScene(); e.c.bxTapBook();
+    e.c.bxOpenedAt = Date.now() - 5000;
+    /* Past the slop in any direction, the click that ends the gesture
+       belongs to the gesture. Without this a swipe between books ends on
+       the button over the paper and drops the reader into a chapter they
+       were only browsing past. */
+    e.c.bxDown({ clientX: 200, clientY: 400, pointerId: 1, pointerType: 'touch' });
+    e.c.bxMove({ clientX: 140, clientY: 404, pointerId: 1, target: {} });
+    T('a horizontal drag blocks the click it ends with', e.c.bxTapBlocked === true);
+    e.c.bxUp({ pointerId: 1 });
+    e.c.bxTapBook();
+    T('so the swipe opens no chapter', !e.c.isOverlayOpen('bibleReaderOverlay'));
+    T('and the block is spent, not sticky', e.c.bxTapBlocked === false);
+
+    e.c.bxDown({ clientX: 200, clientY: 400, pointerId: 2, pointerType: 'touch' });
+    e.c.bxMove({ clientX: 203, clientY: 470, pointerId: 2, target: {} });
+    T('a vertical scroll over the book blocks it too', e.c.bxTapBlocked === true);
+    e.c.bxUp({ pointerId: 2 });
+    e.c.bxTapBook();
+    T('and scrolling past the book opens no chapter',
+      !e.c.isOverlayOpen('bibleReaderOverlay'));
+
+    /* A tap that never moved must still be a tap. */
+    e.c.bxDown({ clientX: 200, clientY: 400, pointerId: 3, pointerType: 'touch' });
+    e.c.bxMove({ clientX: 202, clientY: 401, pointerId: 3, target: {} });
+    e.c.bxUp({ pointerId: 3 });
+    T('a still finger is not a gesture', e.c.bxTapBlocked === false);
+  }
+
+  sub('a cancelled gesture leaves nothing of itself behind');
+  {
+    const e = explorer();
+    e.c.bxSettleScene(); e.c.bxTapBook();
+    /* A SHORT, DELIBERATE drag: forty pixels of a hundred and fifty, taken
+       over half a second. Both halves of the threshold matter — the same
+       forty pixels thrown in a few milliseconds is a flick and SHOULD
+       commit, and the contract below holds that too. The harness executes
+       a gesture in no time at all, so the clock is set by hand rather
+       than left at zero, where every drag is infinitely fast. */
+    e.c.bxDown({ clientX: 200, clientY: 400, pointerId: 1, pointerType: 'touch' });
+    e.c.bxDrag.t = Date.now() - 500;
+    e.c.bxMove({ clientX: 160, clientY: 402, pointerId: 1, target: {} });
+    T('the leaf is being dragged', e.leaf.classList.contains('is-dragging'));
+    T('and it is bent', Number(e.leaf.style.getPropertyValue('--bend')) > 0,
+      e.leaf.style.getPropertyValue('--bend'));
+    e.c.bxUp({ pointerId: 1 });
+    T('letting go stops the drag', !e.leaf.classList.contains('is-dragging'));
+    T('and lets the bend out', e.leaf.style.getPropertyValue('--bend') === '0',
+      e.leaf.style.getPropertyValue('--bend'));
+    T('the book did not move', e.c.bxIndex === 0, String(e.c.bxIndex));
+    /* ...and the flick does. A threshold that only ever refuses is a
+       threshold nobody can get past. */
+    e.c.bxDown({ clientX: 200, clientY: 400, pointerId: 4, pointerType: 'touch' });
+    e.c.bxMove({ clientX: 160, clientY: 402, pointerId: 4, target: {} });
+    e.c.bxUp({ pointerId: 4 });
+    T('but the same distance thrown quickly is a flick, and turns',
+      e.c.bxIndex === 1, String(e.c.bxIndex));
+    /* The finger leaving the object is a third way out, and it used to be
+       the one nobody wrote: no pointerup arrives, so without this the
+       drag stays live until the next press. */
+    e.c.bxDown({ clientX: 200, clientY: 400, pointerId: 2, pointerType: 'touch' });
+    e.c.bxOut({ pointerId: 2 });
+    T('a finger that slides off the book ends the gesture', !e.c.bxDrag);
+  }
+
+  sub('an interrupted opening');
+  {
+    const e = explorer();
+    e.c.bxSettleScene(); e.c.bxTapBook();
+    e.c.bxLeave();
+    T('leaving mid-opening takes every class with it',
+      !e.root.classList.contains('is-introducing') &&
+      !e.root.classList.contains('is-swapping'), e.root.className);
+    T('and leaves no leaf bent', !e.leaf.classList.contains('is-dragging') &&
+      !e.leaf.classList.contains('is-turning'), e.leaf.className);
+    T('and no gesture live', !e.c.bxDrag && e.c.bxTapBlocked === false);
+    /* Nothing canonical is derived from an animation finishing, so the
+       scene is open the moment the class is on. A reader can take hold of
+       the book while it is still moving, which is also why the second tap
+       has to be guarded rather than the first one blocked. */
+    T('no timer is involved in opening it', body('bxOpenBook').indexOf('setTimeout') === -1);
+    T('and the window that guards a double tap is a comparison, not one',
+      /Date\.now\(\) - bxOpenedAt </.test(body('bxTapBook')) &&
+      body('bxTapBook').indexOf('setTimeout') === -1);
+  }
+
+  sub('coming back from a chapter does not make a reader open the book again');
+  {
+    const e = explorer();
+    e.c.bxSettleScene(); e.c.bxTapBook();
+    e.c.bxWantsOpening = true;                      /* as if never opened */
+    e.c.closeBibleReader();
+    T('closing the reader counts as having opened the Bible',
+      e.c.bxWantsOpening === false);
+    e.c.bxSettleScene();
+    T('so the explorer comes back to an open book',
+      e.c.bxScene === 'open' && e.book.classList.contains('is-open'), e.c.bxScene);
+    T('without replaying the introduction',
+      !e.root.classList.contains('is-introducing'));
+  }
+
+  sub('the control is a control');
+  {
+    const home = (function(){
+      const app = H.loadApp({ sharedStorage: new Map() });
+      app.ctx.bibleCache.index['eng-web'] = edIndex;
+      app.ctx.goToTab('bible'); app.ctx.__flush();
+      return app.dom.document.getElementById('bibleBody').innerHTML;
+    })();
+    /* The artwork is scenery and stays out of the accessibility tree; the
+       thing a reader presses is a real button, so it is in the tab order,
+       announces itself, and answers Enter and Space with no key handler
+       of this screen's own. */
+    T('the book a reader presses is a button with a name',
+      /<button class="bx-opener" id="bxOpener"[^>]*aria-label="Open the Bible"/.test(home), home.slice(0, 0));
+    T('it is written before the artwork, which is what the press needs',
+      home.indexOf('bx-opener') < home.indexOf('ncb-stage'));
+    T('the press is the browser’s :active, not a class to forget to remove',
+      /\.bx-opener:active ~ \.ncb-stage\{[^}]*transform: scale\(/.test(style) &&
+      js.indexOf('is-pressing') === -1);
+    T('the invitation is real text, not generated content',
+      home.indexOf('>Tap to open<') !== -1);
+    /* Hidden, not merely transparent: a screen reader must not read "Tap
+       to open" over a book that is already open. */
+    T('and it leaves the accessibility tree when the book is open',
+      /\.bx\[data-scene="open"\] \.bx-hint\{[^}]*visibility: hidden/.test(style));
+    T('so do the title and the arrows while the book is shut',
+      /\.bx\[data-scene="closed"\] \.bx-head-inner,\s*\.bx\[data-scene="closed"\] \.bx-arrow\{[^}]*visibility: hidden/
+        .test(style.replace(/\s+/g, ' ').replace(/\{ /g, '{')) ||
+      /data-scene="closed"\] \.bx-arrow\{[^}]*visibility: hidden/.test(style.replace(/\s+/g, ' ')));
+  }
+
+  sub('the one reading action is never the thing a reader waits for');
+  {
+    /* It used to arrive on a keyframe 450ms into an opening. It is now on
+       the screen before the book has been touched, and it names where it
+       goes — a button reading "Continue reading" under a shut book whose
+       title is deliberately hidden is a button whose outcome cannot be
+       predicted. */
+    T('the action is not sequenced by the introduction',
+      !/is-introducing \.bx-actions/.test(style) && !/is-introducing \.bx-utils/.test(style));
+    T('and it names the book and the chapter',
+      /function bxReadLabel\(\)[\s\S]{0,420}b\.n \+ " " \+ bxChapter/.test(js));
+    const app = H.loadApp({ sharedStorage: new Map() });
+    app.ctx.bibleCache.index['eng-web'] = edIndex;
+    app.ctx.rememberBibleLast('RUT', 2);
+    app.ctx.goToTab('bible'); app.ctx.__flush();
+    const home = app.dom.document.getElementById('bibleBody').innerHTML;
+    T('so a reader shown a shut book still knows where it will take them',
+      home.indexOf('Continue reading Ruth 2') !== -1,
+      (home.match(/Continue reading[^<]*/) || ['none'])[0]);
+  }
+
+  sub('the paper is there the moment the cover moves');
+  {
+    const art = style.slice(style.indexOf('.ncb-stage{'), style.indexOf('.bible-jump{'));
+    const rule = function(sel){
+      const i = art.indexOf(sel + '{');
+      return i === -1 ? '' : art.slice(i, art.indexOf('}', i));
+    };
+    /* The right-hand page used to fade in 210ms after the cover started to
+       move. For the first third of a second the book was an empty box with
+       a lid coming off it — invisible while the book opened by itself at
+       the edge of a tab change, and the first thing anybody sees now that
+       a reader taps it and watches. */
+    T('the right page is simply painted, not faded in',
+      rule('.ncb-page-r').indexOf('opacity: 1') !== -1 &&
+      rule('.ncb-page-r').indexOf('transition') === -1, rule('.ncb-page-r'));
+    /* And the left one appears exactly as it begins to move: at rest it is
+       the same plane in the same place as the right page, and two opaque
+       coplanar surfaces is a z-fight rather than a leaf. */
+    const leafRule = rule('.ncb-leafpage');
+    const fade = leafRule.match(/opacity (\d+)ms linear (\d+)ms/);
+    const turn = leafRule.match(/cubic-bezier\([^)]*\) (\d+)ms/);
+    T('the left page appears as it starts to turn, and not before',
+      !!fade && !!turn && Number(fade[2]) === Number(turn[1]),
+      fade ? fade[2] + ' vs ' + (turn ? turn[1] : '?') : leafRule);
+  }
+
+  sub('a leaf bends, and the gesture writes a number rather than geometry');
+  {
+    const art = style.slice(style.indexOf('.ncb-stage{'), style.indexOf('.bible-jump{'));
+    T('the turning leaf is cut in two and hinged on itself',
+      art.indexOf('.ncb-tout{') !== -1 &&
+      /\.ncb-tout\{[^}]*transform-origin: left center/.test(art) &&
+      /rotateY\(calc\(var\(--bend, 0\) \* -\d+deg\)\)/.test(art));
+    T('each half keeps the part of the curve it owns',
+      art.indexOf('--sheet-i:') !== -1 && art.indexOf('--sheet-o:') !== -1);
+    /* A pixel depth written from a drag handler is a second copy of the
+       geometry, and it is wrong at every width but the one it was typed
+       at. The gesture writes an angle and a number; the stylesheet decides
+       what either is worth. */
+    ['bxTurnLeaf', 'bxMove', 'bxUp', 'bxSnapBack', 'bxOut'].forEach(function(fn){
+      T(fn + ' writes no degrees of bend of its own',
+        body(fn).indexOf('deg') === -1 || fn === 'bxTurnLeaf');
+    });
+    T('the bend peaks in the middle of a turn, where paper is most bent',
+      /function bxLeafBend\(p\)\{ return Math\.sin\(/.test(js));
+    const app = H.loadApp({ sharedStorage: new Map() });
+    T('and it is flat at both ends of one',
+      app.ctx.bxLeafBend(0) === 0 && app.ctx.bxLeafBend(1) < 1e-9 &&
+      app.ctx.bxLeafBend(0.5) > 0.99, [0, 0.5, 1].map(app.ctx.bxLeafBend).join(', '));
+    T('out-of-range progress cannot bend it backwards',
+      app.ctx.bxLeafBend(-3) === 0 && app.ctx.bxLeafBend(9) < 1e-9);
+  }
 }
 
 function testBoundBook(){
@@ -10343,6 +10678,7 @@ module.exports = {
   testScreenSystem,
   testBibleObject,
   testBoundBook,
+  testTactileBible,
   testCrisisActions,
   testScriptureMemory,
   testBoot, testConfig, testStorage, testCollision, testMigration,

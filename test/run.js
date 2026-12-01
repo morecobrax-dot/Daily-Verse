@@ -67,6 +67,7 @@ const SUITES = [
   C.testScreenSystem,
   C.testBibleObject,
   C.testBoundBook,
+  C.testTactileBible,
   C.testCrisisActions,
   C.testScriptureMemory,
   C.testTranslationLibrary,

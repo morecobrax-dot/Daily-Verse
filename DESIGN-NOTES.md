@@ -138,8 +138,18 @@ passed a `--tabbar-h` of 30px.
 ## The Bible object
 
 The Bible tab is an explorer built around one dimensional book: closed on
-arrival, opening to the reader's own last location, turning between books,
-and coming forward into the Scripture reader.
+arrival, opened by the reader, falling open at their own last location,
+turning between books, and coming forward into the Scripture reader.
+
+**The reader opens it.** Until v1.15.1 the book opened itself on arrival,
+which meant the closed object — the best frame in the whole piece, and the
+one the geometry was modelled as — existed only in a screenshot. It also
+played the app's signature animation at somebody who had not asked for it
+and could not replay it. The opening now has exactly one cause and it is a
+finger on the book. Everything a reader came for is on the screen while the
+book is still shut: the reading action, the book list, the chapter, the
+edition and Go to passage. Nobody waits for an animation to reach
+Scripture.
 
 ### Why CSS 3D, and not a renderer
 
@@ -246,22 +256,112 @@ turns with the cover and goes out of sight as that surface passes edge-on.
 
 ### The opening, in order
 
-Closed book → the cover swings about the spine → the pages appear → the
-book settles and moves down → the name arrives → the controls arrive. The
-last thing lands at about 0.7s.
+Press → the cover swings about the spine → the paper is already under it →
+the leaf comes over → the book settles, flattens and moves down → the
+gutter closes → the name of the book and its two arrows arrive. Measured
+over three runs in an unthrottled browser, the last thing to move stops at
+**656–661ms**.
 
 It used to run for 970ms and hold the title back until 520 and the actions
 until 640. Nothing was *blocked* — opacity does not stop a tap — but for
 two thirds of a second there was no visible way to read, which is the same
 thing to the person holding the phone. A contract fails if the last arrival
-moves past 500ms.
+moves past 500ms. The reading action is no longer in that sequence at all:
+it is on the screen before the book is touched.
 
-**No timer opens the book.** `renderBibleHome()` runs again whenever the
-reader closes and whenever an index arrives, so a timer started there is a
-timer started per repaint — an early version left thirty-one of them live
-under the stress contract. The beat before the cover swings is a CSS
-`transition-delay`; the title and the actions arrive on a keyframe delay
-hung on a class that is only set when the introduction is owed.
+**The paper does not wait.** The right-hand page used to fade in 210ms
+after the cover started to move, so for the first third of a second the
+book was an empty box with a lid coming off it. Nobody saw that while the
+book opened by itself at the edge of a tab change; everybody sees it the
+moment a reader taps and watches. It is simply painted now — it sits on the
+mid-plane of the closed volume, a square inside the boards on every side,
+and the front cover is in front of it in 3D and above it in paint order, so
+a shut book shows no part of it. The LEFT page appears exactly as it begins
+to turn and not before: at rest it is the same plane in the same place as
+the right one, and two opaque coplanar surfaces is a z-fight rather than a
+leaf.
+
+**No timer opens the book.** `bxOpenBook()` adds classes and nothing else.
+`renderBibleHome()` runs again whenever the reader closes and whenever an
+index arrives, so a timer started there is a timer started per repaint — an
+early version left thirty-one of them live under the stress contract. The
+beat before the cover swings is a CSS `transition-delay`; the title and the
+arrows arrive on a keyframe delay hung on a class that is only set when the
+introduction is owed.
+
+**`bxSettleScene()` reads the flag and never clears it.** `enterBible()`
+paints this screen twice — once from whatever is cached, once when the
+edition index lands — so a settle that consumed the flag left the second
+paint believing the book had already been opened, and the book opened
+itself about a second after the reader arrived. Only `bxOpenBook()` and
+`closeBibleReader()` clear it: somebody who has just been reading Scripture
+has opened the Bible by any definition that matters, and making them open
+it again on the way out of every chapter is a toll on the way back to
+reading.
+
+### The book is the control
+
+A real `<button>`, sized to the object from the same tokens the object is
+sized from, laid over inert artwork that stays out of the accessibility
+tree. It is in the tab order, it answers Enter and Space with no key
+handler of this screen's own, and its name changes with the scene — *Open
+the Bible* while shut, *Read John 3* once open. One name across both scenes
+is a name that is wrong in one of them.
+
+Those tokens are declared on `.bx-field`, one level above both, because two
+things in there have to be exactly the same size: the drawn book and the
+button a reader presses. Sized from the stage and typed again on the
+button, the target was right at the width it was written at and wrong at
+every other.
+
+**The press is `:active`.** `.bx-opener:active ~ .ncb-stage` scales the
+whole object, shadow and all. A pressed state held by JavaScript survives a
+pointer the page never hears go up; this one is released by the browser. It
+is also why the button is written *before* the artwork in the markup even
+though it paints over it — `~` only reaches forwards.
+
+**A gesture is not a tap.** The moment a finger passes the slop in any
+direction, `bxTapBlocked` is set and the click that ends the gesture is
+spent on it. Without that, a swipe between books ends with a click on the
+button over the paper and drops the reader into a chapter they were only
+browsing past. A second tap inside 420ms of an opening is ignored for the
+same reason in the other direction: two taps in quick succession are one
+decision arriving twice, not somebody who has looked at the page and chosen
+to read it. It is a comparison against the moment the book opened, not a
+timer — there is nothing to cancel if the reader walks away inside it.
+
+### A leaf bends
+
+A page turning on a door hinge is a board. The turning leaf is cut in two
+down its middle and the outer half is hinged on the inner one, so the sheet
+gives as it comes over. Under a finger the bend is written every move —
+`--bend`, a plain number from 0 to 1, peaking halfway through a turn where
+a real page is most bent. The stylesheet decides what that number is worth
+in degrees, so there is one place to change the bend and it is beside the
+thing that bends; the gesture still writes an angle and a number and never
+a pixel of geometry.
+
+A turn nobody dragged — an arrow, or the rest of a committed flick — runs a
+keyframe on the outer half instead. A transition on `--bend` would have
+been neater and does not work: an unregistered custom property does not
+interpolate, and registering one to animate fifteen degrees puts a feature
+query between a reader and a page turn.
+
+### Paper is not a rectangle
+
+Drawing a page as one is the clearest tell in the whole object: two flat
+panels meeting at a line. `--sheet` is the silhouette of a single leaf,
+shared by the top sheet, the leaves under it and the turning leaf, so every
+piece of paper in the book is cut the same. Three things happen in it: the
+paper is pulled into the gutter at the spine, it crests about 40% out, and
+it rolls off at the fore-edge into a wide corner. The left page is the
+right one turned over, so the whole curve mirrors with it and the spread is
+symmetrical without a second shape.
+
+The sheet and the leaves under it are separate elements because a
+`clip-path` clips an element's own `box-shadow` away with it — the stack of
+leaves used to BE six offset shadows on the page, and the moment the page
+was cut to the shape of a leaf every one of them was cut away too.
 
 ### Browsing is not reading
 

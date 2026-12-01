@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "appId": "daily-verse",
-  "version": "1.15.0",
-  "phase": "v1.15.0 — released",
-  "status": "stable",
+  "version": "1.15.1",
+  "phase": "v1.15.1 — the tactile Bible, ready to deploy",
+  "status": "release_ready",
   "needsQa": false,
   "needsDecision": false,
-  "currentTask": "v1.15.0 is live and verified in production: the interactive Bible, Scripture Memory, the refreshed Today and the app-wide polish. The two Chinese editions are retired and nothing a reader kept went with them.",
-  "nextAction": "Nothing is in flight. The next pieces of work are frame rate on a real phone, further Bible artwork, and native packaging, which still needs its build route and bundle identifier decided.",
+  "currentTask": "The Bible tab waits closed until a reader opens it, and the book is redrawn as a softer, thicker object whose pages are curved sheets that bend as they turn. Tapping the open pages reads. Verified in a real browser: the opening settles at 660ms, 47 interaction checks pass.",
+  "nextAction": "Deploy v1.15.1 and verify the live site, then check frame rate on a physical phone — every number so far is from headless Edge on a desktop GPU.",
   "blocker": null,
-  "updatedAt": "2026-12-01T02:43:51Z"
+  "updatedAt": "2026-12-01T19:05:00Z"
 }

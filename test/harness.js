@@ -105,6 +105,28 @@ function buildDom(src){
   const byId = new Map();
   const all = [];
 
+  /* An element's style is a plain bag of properties, as it always was —
+     camelCase assignment is what almost every caller does. The three
+     CSSOM methods are here because a CUSTOM property has no camelCase
+     name to assign: --bend can only be reached through setProperty, and
+     without these the suite threw rather than reporting a failure, which
+     is the worst way for a test harness to be wrong. They are
+     non-enumerable so that Object.keys on a style still lists only the
+     properties something actually set. */
+  function mkStyle(){
+    const s = {};
+    const def = function(name, fn){
+      Object.defineProperty(s, name, { value: fn, enumerable: false, writable: true });
+    };
+    def('setProperty', function(k, v){ s[k] = String(v); });
+    def('removeProperty', function(k){
+      const was = s[k]; delete s[k];
+      return was === undefined ? '' : String(was);
+    });
+    def('getPropertyValue', function(k){ return s[k] === undefined ? '' : String(s[k]); });
+    return s;
+  }
+
   function mkEl(tag, id){
     const classes = new Set();
     const attrs = new Map();
@@ -112,7 +134,7 @@ function buildDom(src){
     const el = {
       tagName: (tag || 'div').toUpperCase(),
       id: id || '',
-      style: {},
+      style: mkStyle(),
       dataset: {},
       value: '',
       checked: false,
@@ -354,7 +376,7 @@ const BRIDGE = [
   'HOME_MARK',
   '_arrivedFor',
   'bxIndex', 'bxChapter', 'bxScene', 'bxWantsOpening', 'bxWantsResync', 'bxEditionBuilt', 'bxDrag',
-  'bxTimer', 'bxLeafTimer',
+  'bxTimer', 'bxLeafTimer', 'bxOpenedAt', 'bxTapBlocked',
   'TRANSLATIONS', 'TRANSLATION_TEXT', 'translation', 'DEFAULT_TRANSLATION',
   'STUDIES', 'STUDIES_VERSION', 'studyProgress', 'studyNotes', 'checkAnswers',
   'DEVOTIONS', 'DEVOTIONS_VERSION', 'devotionProgress',
