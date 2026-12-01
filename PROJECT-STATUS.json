@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "appId": "daily-verse",
   "version": "1.15.0",
-  "phase": "v1.15.0 — release candidate",
-  "status": "release_ready",
+  "phase": "v1.15.0 — released",
+  "status": "stable",
   "needsQa": false,
   "needsDecision": false,
-  "currentTask": "v1.15.0 is verified and the urgent-help check has passed on a physical iPhone: all four actions behave correctly. The interactive Bible, Scripture Memory, the refreshed Today and the app-wide polish ship together, and the two Chinese editions are retired.",
-  "nextAction": "Merge the release into main, publish, and check the live site against the release commit before calling it released.",
+  "currentTask": "v1.15.0 is live and verified in production: the interactive Bible, Scripture Memory, the refreshed Today and the app-wide polish. The two Chinese editions are retired and nothing a reader kept went with them.",
+  "nextAction": "Nothing is in flight. The next pieces of work are frame rate on a real phone, further Bible artwork, and native packaging, which still needs its build route and bundle identifier decided.",
   "blocker": null,
-  "updatedAt": "2026-12-01T02:17:51Z"
+  "updatedAt": "2026-12-01T02:43:51Z"
 }

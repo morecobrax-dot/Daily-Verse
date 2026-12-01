@@ -93,4 +93,16 @@ separate piece of work, gated on decisions that are still open — see
       addressed to 988 rather than the dialler, *Call 988* opens the phone,
       and *Chat* opens the 988 Lifeline site. Every handoff was cancelled;
       no crisis service was contacted.
-- [ ] production checked after the push, not assumed from it
+- [x] production checked after the push, not assumed from it — GitHub Pages
+      built 15e8d90 and the live site serves 1.15.0. Nine deployed files were
+      compared to their git blobs and every one is byte-identical; the two
+      retired editions return 404 and the five retained ones 200. Fifty-nine
+      checks were then run against the live site in a real browser as a
+      phone, including a reader whose edition was retired: 59 passed, 0
+      failed.
+
+## Released
+
+v1.15.0 is live at <https://morecobrax-dot.github.io/Daily-Verse/>, served
+from `main` at the merge commit 15e8d90. The rollback reference is c11c3d9
+(v1.14.2): revert the merge commit and push.
